@@ -46,8 +46,11 @@ services:
         sync: false
       - key: BREVO_API_KEY
         sync: false
+      # Sin dominio propio: usar el remitente verificado en Brevo (ej. tu Gmail), no no-reply@synodos.cr
       - key: BREVO_SENDER_EMAIL
-        value: no-reply@synodos.cr
+        sync: false
+      - key: DEEPSEEK_API_KEY
+        sync: false
       - key: BREVO_SENDER_NAME
         value: Synodos Pet OS
       - key: BREVO_RESET_TEMPLATE_ID

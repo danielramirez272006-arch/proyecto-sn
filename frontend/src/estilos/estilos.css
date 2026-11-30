@@ -458,6 +458,24 @@ html {
   background: linear-gradient(180deg, rgba(80, 18, 40, 0.35) 0%, rgba(242, 123, 145, 0.55) 100%);
 }
 
+/* Elevación suave y desenredo visual de pines en el Mapa Interactivo al pasar el cursor */
+.gotox-place-marker:hover {
+  z-index: 9999 !important;
+}
+
+.gotox-place-marker:hover .gotox-map-pill {
+  transform: translate(-50%, -50%) scale(1.08) !important;
+  box-shadow: 0 10px 24px -4px rgba(80, 18, 40, 0.38) !important;
+}
+
+.gotox-place-marker:hover .gotox-pin-hover-label {
+  display: inline-block !important;
+}
+
+.gotox-place-marker:hover .gotox-map-pill span:last-child {
+  max-width: 240px !important;
+}
+
 /* Respeto a accesibilidad reducida */
 @media (prefers-reduced-motion: reduce) {
   .gotox-root *,

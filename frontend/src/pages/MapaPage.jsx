@@ -112,35 +112,97 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function crearPinLugarHtml(lugar, seleccionado, esClaro, reducedMotion) {
-  const bg = seleccionado ? '#501228' : esClaro ? '#FFFFFF' : '#111827';
-  const text = seleccionado ? '#FFFFFF' : esClaro ? '#0F172A' : '#F8FAFC';
-  const border = seleccionado ? '#F9A8B8' : esClaro ? '#64748B' : '#94A3B8';
+function crearPinLugarHtml(lugar, seleccionado, esClaro, reducedMotion, zoomActual = 15) {
+  const esDestacado = seleccionado || lugar.esDemo || lugar.petStatus === 'permitido';
+  const mostrarEtiquetaSiempre = esDestacado || zoomActual >= 16;
+
   const dot =
     lugar.petStatus === 'permitido'
       ? '#10B981'
       : lugar.petStatus === 'no_permitido'
       ? '#F43F5E'
       : '#F59E0B';
+
+  if (!mostrarEtiquetaSiempre) {
+    const pinBg = esClaro ? '#FFFFFF' : '#1A1017';
+    const pinBorder =
+      lugar.petStatus === 'no_permitido'
+        ? '#F43F5E'
+        : esClaro
+        ? '#8A2348'
+        : '#F27B91';
+    return `
+      <div class="gotox-map-pill gotox-map-pin-compact" style="
+        display:inline-flex;align-items:center;gap:6px;
+        padding:4px 6px;border-radius:9999px;
+        background:${pinBg};color:${esClaro ? '#0F172A' : '#F8FAFC'};
+        border:2px solid ${pinBorder};
+        box-shadow:0 4px 12px rgba(80,18,40,0.25);
+        font-family:system-ui,-apple-system,sans-serif;
+        white-space:nowrap;transform:translate(-50%,-50%);
+        transition:${reducedMotion ? 'none' : 'transform 160ms ease, box-shadow 160ms ease, padding 160ms ease'};
+        cursor:pointer;
+      ">
+        <span style="width:9px;height:9px;border-radius:9999px;background:${dot};flex-shrink:0;box-shadow:0 0 6px ${dot};"></span>
+        <span class="gotox-pin-hover-label" style="display:none;font-size:11px;font-weight:700;padding-right:4px;">${escapeHtml(
+          lugar.nombre
+        )}</span>
+      </div>
+    `;
+  }
+
+  const bg = seleccionado
+    ? 'linear-gradient(135deg, #501228 0%, #8A2348 100%)'
+    : lugar.petStatus === 'permitido'
+    ? esClaro
+      ? 'linear-gradient(135deg, #FFFFFF 0%, #ECFDF5 100%)'
+      : 'linear-gradient(135deg, #064E3B 0%, #111827 100%)'
+    : esClaro
+    ? 'rgba(255, 255, 255, 0.96)'
+    : 'rgba(17, 24, 39, 0.94)';
+  const text = seleccionado
+    ? '#FFFFFF'
+    : lugar.petStatus === 'permitido'
+    ? esClaro
+      ? '#065F46'
+      : '#ECFDF5'
+    : esClaro
+    ? '#0F172A'
+    : '#F8FAFC';
+  const border = seleccionado
+    ? '#F9A8B8'
+    : lugar.petStatus === 'permitido'
+    ? '#10B981'
+    : esClaro
+    ? '#8A2348'
+    : '#F27B91';
   const halo = seleccionado
-    ? '0 0 0 4px rgba(242,123,145,0.35), 0 8px 18px rgba(0,0,0,0.3)'
-    : '0 4px 12px rgba(0,0,0,0.22)';
-  const scale = seleccionado && !reducedMotion ? 'scale(1.07)' : 'scale(1)';
+    ? '0 0 0 4px rgba(242,123,145,0.42), 0 12px 24px rgba(80,18,40,0.42)'
+    : '0 6px 16px rgba(80,18,40,0.22)';
+  const scale = seleccionado && !reducedMotion ? 'scale(1.1)' : 'scale(1)';
+  const maxWidth = seleccionado ? '230px' : zoomActual >= 16 ? '170px' : '142px';
+  const padding = seleccionado ? '6px 13px' : '4.5px 10px';
+  const fontSize = seleccionado ? '11.5px' : '11px';
 
   return `
-    <div style="
+    <div class="gotox-map-pill" style="
       display:inline-flex;align-items:center;gap:6px;
-      padding:5px 10px;border-radius:9999px;
+      padding:${padding};border-radius:9999px;
       background:${bg};color:${text};
       border:1.5px solid ${border};
       box-shadow:${halo};
+      backdrop-filter:blur(8px);
       font-family:system-ui,-apple-system,sans-serif;
       white-space:nowrap;transform:translate(-50%,-50%) ${scale};
       transition:${reducedMotion ? 'none' : 'transform 160ms ease, box-shadow 160ms ease'};
       cursor:pointer;
     ">
-      <span style="width:8px;height:8px;border-radius:9999px;background:${dot};flex-shrink:0;"></span>
-      <span style="font-size:11px;font-weight:700;">${escapeHtml(lugar.nombre)}</span>
+      <span style="width:8px;height:8px;border-radius:9999px;background:${dot};flex-shrink:0;box-shadow:0 0 0 2px ${
+        seleccionado ? 'rgba(255,255,255,0.3)' : 'rgba(16,185,129,0.2)'
+      };"></span>
+      <span style="font-size:${fontSize};font-weight:700;max-width:${maxWidth};overflow:hidden;text-overflow:ellipsis;">${escapeHtml(
+        lugar.nombre
+      )}</span>
     </div>
   `;
 }
@@ -492,12 +554,12 @@ export function MapaPage() {
       const icon = L.divIcon({
         className: 'gotox-place-marker',
         iconSize: [0, 0],
-        html: crearPinLugarHtml(lugar, seleccionado, tokens.esClaro, prefersReducedMotion)
+        html: crearPinLugarHtml(lugar, seleccionado, tokens.esClaro, prefersReducedMotion, zoomActual)
       });
 
       const marker = L.marker([lugar.lat, lugar.lng], {
         icon,
-        zIndexOffset: seleccionado ? 1000 : 400
+        zIndexOffset: seleccionado ? 1000 : lugar.esDemo ? 650 : 400
       }).addTo(layer);
 
       marker.on('click', () => {
@@ -513,6 +575,7 @@ export function MapaPage() {
     lugarSeleccionado,
     tokens.esClaro,
     prefersReducedMotion,
+    zoomActual,
     moverMapa
   ]);
 
@@ -601,40 +664,85 @@ export function MapaPage() {
   }, [handleLimpiarFiltros, moverMapa]);
 
   return (
-    <PageWrapper className="w-full space-y-3 pb-10 overflow-x-hidden">
-      {/* Encabezado editorial compacto */}
-      <section className={`gotox-hero-section relative pt-4 pb-3.5 border-b ${tokens.bordeSuave}`}>
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-left">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 min-w-0">
-              <div className="flex items-center gap-2.5">
+    <PageWrapper className="w-full space-y-6 pb-12 overflow-x-hidden">
+      {/* Encabezado Hero Editorial con jerarquía amplia como las demás páginas */}
+      <section
+        className={`gotox-hero-section relative overflow-hidden pt-8 pb-7 md:pt-11 md:pb-9 border-b ${tokens.bordeSuave}`}
+      >
+        {/* Resplandor ambiental decorativo */}
+        <div
+          aria-hidden="true"
+          className="absolute -top-16 right-1/4 w-96 h-64 bg-[#55152D]/15 rounded-full blur-3xl pointer-events-none"
+        />
+
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 relative z-10">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 text-left">
+            {/* Bloque Izquierdo: Insignias + Título Editorial Grande + Subtítulo */}
+            <div className="space-y-3.5 max-w-2xl min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold ${tokens.badgeDemo}`}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold tracking-wide shadow-2xs ${tokens.badgeDemo}`}
                 >
                   <Compass className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{t('mapa.badge')}</span>
                 </span>
-                <h1 className={`font-serif text-xl sm:text-2xl font-bold tracking-tight ${tokens.textoTitulo}`}>
-                  {t('mapa.titulo')}
-                </h1>
+
+                <span
+                  className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-medium shadow-2xs ${tokens.superficiePrincipal}`}
+                >
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" />
+                  <strong className={`font-bold tabular-nums ${tokens.textoTitulo}`}>
+                    {lugaresVisibles.length}
+                  </strong>
+                  <span className={tokens.textoMuted}>
+                    {lugaresVisibles.length === 1 ? t('mapaExt.resultadoSing') : t('mapaExt.resultadoPlur')}
+                  </span>
+                </span>
               </div>
-              <p className={`text-xs ${tokens.textoMuted}`}>
+
+              <h1
+                className={`font-serif text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-[1.12] ${tokens.textoTitulo}`}
+              >
+                {t('mapa.titulo')}
+              </h1>
+
+              <p className={`text-sm sm:text-base leading-relaxed max-w-xl ${tokens.textoMuted}`}>
                 {t('mapa.subtitulo')}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs shrink-0">
-              <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border ${tokens.superficiePrincipal}`}>
-                <Thermometer className="w-3.5 h-3.5 text-[#F27B91]" aria-hidden="true" />
-                <span className={tokens.textoCuerpo}>
-                  {t('mapa.asfalto')} <strong className={tokens.textoTitulo}>{telemetria.temperaturaAsfalto} °C</strong>
-                </span>
+            {/* Bloque Derecho: Tarjetas de Telemetría Ambiental en Tiempo Real */}
+            <div className="flex flex-wrap items-center gap-3 text-xs shrink-0 self-start lg:self-end">
+              <div
+                className={`flex items-center gap-3 px-4 py-2.5 rounded-2xl border shadow-sm transition-transform hover:-translate-y-0.5 ${tokens.superficiePrincipal}`}
+              >
+                <div className="w-9 h-9 rounded-xl bg-[#55152D]/15 text-[#F27B91] border border-[#F27B91]/30 flex items-center justify-center shrink-0">
+                  <Thermometer className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div className="leading-tight">
+                  <span className={`block text-[10px] font-bold uppercase tracking-wider ${tokens.textoMuted}`}>
+                    {t('mapa.asfalto')}
+                  </span>
+                  <strong className={`text-sm sm:text-base font-bold tabular-nums ${tokens.textoTitulo}`}>
+                    {telemetria.temperaturaAsfalto} °C
+                  </strong>
+                </div>
               </div>
-              <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border ${tokens.superficiePrincipal}`}>
-                <Volume2 className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
-                <span className={tokens.textoCuerpo}>
-                  {t('mapa.ruido')} <strong className={tokens.textoTitulo}>{telemetria.aforoAcusticoDb} dB</strong>
-                </span>
+
+              <div
+                className={`flex items-center gap-3 px-4 py-2.5 rounded-2xl border shadow-sm transition-transform hover:-translate-y-0.5 ${tokens.superficiePrincipal}`}
+              >
+                <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-400/30 flex items-center justify-center shrink-0">
+                  <Volume2 className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div className="leading-tight">
+                  <span className={`block text-[10px] font-bold uppercase tracking-wider ${tokens.textoMuted}`}>
+                    {t('mapa.ruido')}
+                  </span>
+                  <strong className={`text-sm sm:text-base font-bold tabular-nums ${tokens.textoTitulo}`}>
+                    {telemetria.aforoAcusticoDb} dB
+                  </strong>
+                </div>
               </div>
             </div>
           </div>
@@ -646,16 +754,43 @@ export function MapaPage() {
         <div
           className={
             esEscritorio
-              ? 'grid grid-cols-[370px_1fr] xl:grid-cols-[400px_1fr] gap-4 items-stretch h-[calc(100dvh-10.5rem)] min-h-[540px] max-h-[740px]'
-              : 'flex flex-col rounded-3xl border overflow-hidden h-[calc(100dvh-9.5rem)] min-h-[520px] max-h-[760px]'
+              ? 'grid grid-cols-[380px_1fr] xl:grid-cols-[410px_1fr] gap-5 items-stretch h-[calc(100dvh-13.5rem)] min-h-[560px] max-h-[760px]'
+              : 'flex flex-col rounded-3xl border overflow-hidden h-[calc(100dvh-11rem)] min-h-[520px] max-h-[760px]'
           }
         >
           {/* Columna Lateral Escritorio (>= 1024px) */}
           {esEscritorio && (
             <aside
               aria-label={t('mapaExt.asideAria')}
-              className={`h-full min-h-0 rounded-3xl border p-4 flex flex-col overflow-hidden ${tokens.superficiePrincipal}`}
+              className={`relative h-full min-h-0 rounded-[2rem] border-2 p-4 sm:p-5 flex flex-col overflow-hidden shadow-[0_18px_45px_-15px_rgba(80,18,40,0.18)] ${
+                tokens.esClaro
+                  ? 'bg-gradient-to-b from-white via-white to-[#FDF2F4]/60 border-[#501228]/20'
+                  : 'border-[#F27B91]/30'
+              } ${tokens.superficiePrincipal}`}
             >
+              {/* Barra superior decorativa con identidad de color */}
+              <div
+                aria-hidden="true"
+                className="absolute top-0 inset-x-10 h-1.5 rounded-b-full bg-gradient-to-r from-[#501228] via-[#F27B91] to-amber-500"
+              />
+              {/* Acentos geométricos en las esquinas de la barra lateral */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-2.5 left-2.5 w-5 h-5 border-t-2 border-l-2 border-[#501228]/40 dark:border-[#F27B91]/50 rounded-tl-xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-2.5 right-2.5 w-5 h-5 border-t-2 border-r-2 border-[#501228]/40 dark:border-[#F27B91]/50 rounded-tr-xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-2.5 left-2.5 w-5 h-5 border-b-2 border-l-2 border-[#501228]/40 dark:border-[#F27B91]/50 rounded-bl-xl"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-2.5 right-2.5 w-5 h-5 border-b-2 border-r-2 border-[#501228]/40 dark:border-[#F27B91]/50 rounded-br-xl"
+              />
+
               {lugarSeleccionado ? (
                 <PanelDetalleLugar
                   lugar={lugarSeleccionado}
@@ -684,208 +819,333 @@ export function MapaPage() {
             </aside>
           )}
 
-          {/* Lienzo Protagonista del Mapa Leaflet */}
+          {/* Lienzo Protagonista del Mapa Leaflet con Marco Arquitectónico y Esquinas Estilizadas */}
           <div
             className={`relative flex-1 min-h-[300px] ${
-              esEscritorio ? 'h-full rounded-3xl border overflow-hidden shadow-xl' : 'w-full overflow-hidden'
-            } ${tokens.superficieMapa}`}
+              esEscritorio
+                ? `h-full rounded-[2.2rem] p-2 border-2 overflow-hidden shadow-[0_22px_55px_-12px_rgba(80,18,40,0.25)] ${
+                    tokens.esClaro
+                      ? 'bg-gradient-to-br from-[#501228]/15 via-[#FDF2F4] to-amber-500/15 border-[#501228]/25'
+                      : 'bg-gradient-to-br from-[#501228]/55 via-[#1A1017] to-emerald-950/50 border-[#F27B91]/40'
+                  }`
+                : 'w-full overflow-hidden'
+            }`}
           >
-            {/* Controles Superiores Izquierda: Navegación GPS + Buscar en esta zona + Capas independientes */}
-            <div className="absolute top-3 left-3 z-[500] flex flex-col items-start gap-2 max-w-[calc(100%-4.5rem)]">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => centrarEnUsuario(false)}
-                  className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-transform active:scale-[0.98] ${tokens.superficieFlotante} ${tokens.focusRing}`}
-                >
-                  <Crosshair className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>
-                    {estadoGps === 'ready'
-                      ? t('mapaExt.ubicacionActiva')
-                      : estadoGps === 'locating'
-                      ? t('mapaExt.ubicando')
-                      : t('mapaExt.miUbicacion')}
-                  </span>
-                </button>
+            {/* Contenedor interno del mapa con sus decoraciones de esquina */}
+            <div className="relative w-full h-full rounded-[1.75rem] overflow-hidden">
+              {/* ==========================================================
+                  ACENTOS GEOMÉTRICOS Y COLOR EN LAS 4 ESQUINAS DEL MAPA
+                  ========================================================== */}
+              {/* 1. Esquina Superior Izquierda: Escuadra + Halo Borgoña/Rosa */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 left-0 w-44 h-44 z-[420]"
+                style={{
+                  background:
+                    'radial-gradient(circle at 0% 0%, rgba(138, 35, 72, 0.34) 0%, rgba(242, 123, 145, 0.12) 45%, transparent 72%)'
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-2 left-2 w-14 h-14 border-t-[3.5px] border-l-[3.5px] border-[#501228] dark:border-[#F27B91] rounded-tl-2xl z-[450] opacity-85"
+              />
 
-                {zonaModificadaPorUsuario && (
+              {/* 2. Esquina Superior Derecha: Escuadra + Halo Ámbar/Vino */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 right-0 w-44 h-44 z-[420]"
+                style={{
+                  background:
+                    'radial-gradient(circle at 100% 0%, rgba(245, 158, 11, 0.28) 0%, rgba(138, 35, 72, 0.14) 48%, transparent 72%)'
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-2 right-2 w-14 h-14 border-t-[3.5px] border-r-[3.5px] border-[#8A2348] dark:border-amber-400 rounded-tr-2xl z-[450] opacity-85"
+              />
+
+              {/* 3. Esquina Inferior Izquierda: Escuadra + Halo Esmeralda/Bosque */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 left-0 w-48 h-40 z-[420]"
+                style={{
+                  background:
+                    'radial-gradient(circle at 0% 100%, rgba(16, 185, 129, 0.28) 0%, rgba(80, 18, 40, 0.12) 50%, transparent 75%)'
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-2 left-2 w-14 h-14 border-b-[3.5px] border-l-[3.5px] border-emerald-600 dark:border-emerald-400 rounded-bl-2xl z-[450] opacity-85"
+              />
+
+              {/* 4. Esquina Inferior Derecha: Escuadra + Halo Vino/Cielo */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 right-0 w-48 h-40 z-[420]"
+                style={{
+                  background:
+                    'radial-gradient(circle at 100% 100%, rgba(138, 35, 72, 0.34) 0%, rgba(14, 165, 233, 0.14) 48%, transparent 75%)'
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-2 right-2 w-14 h-14 border-b-[3.5px] border-r-[3.5px] border-[#501228] dark:border-[#F27B91] rounded-br-2xl z-[450] opacity-85"
+              />
+
+              {/* Crestón Superior e Inferior de Color Synodos */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-48 h-1.5 rounded-b-full bg-gradient-to-r from-[#501228] via-[#F27B91] to-amber-500 shadow-md z-[450]"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 w-40 h-1.5 rounded-t-full bg-gradient-to-r from-emerald-500 via-[#F27B91] to-[#501228] shadow-md z-[450]"
+              />
+
+              {/* Controles Superiores Izquierda: Navegación GPS + Buscar en esta zona + Capas independientes */}
+              <div className="absolute top-4 left-4 z-[500] flex flex-col items-start gap-2.5 max-w-[calc(100%-5.5rem)]">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={handleBuscarEnEstaZona}
-                    className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 shadow-lg transition-transform active:scale-[0.98] ${tokens.botonPrimario} ${tokens.focusRing}`}
+                    onClick={() => centrarEnUsuario(false)}
+                    className={`pl-2 pr-3.5 py-1.5 rounded-2xl border-2 text-xs font-bold flex items-center gap-2 transition-all hover:-translate-y-0.5 active:scale-[0.98] ${
+                      tokens.esClaro
+                        ? 'bg-white/95 border-[#501228]/30 text-slate-900 shadow-[0_8px_20px_-4px_rgba(80,18,40,0.22)]'
+                        : 'bg-[#1A1017]/95 border-[#F27B91]/45 text-white shadow-xl'
+                    } ${tokens.focusRing}`}
                   >
-                    <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>{t('mapaExt.buscarZona')}</span>
+                    <span className="w-6 h-6 rounded-xl bg-gradient-to-br from-[#501228] to-[#8A2348] text-white flex items-center justify-center shadow-xs shrink-0">
+                      <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                    <span>
+                      {estadoGps === 'ready'
+                        ? t('mapaExt.ubicacionActiva')
+                        : estadoGps === 'locating'
+                        ? t('mapaExt.ubicando')
+                        : t('mapaExt.miUbicacion')}
+                    </span>
                   </button>
-                )}
-              </div>
 
-              {/* Control independiente de capas cartográficas (Rutas verdes y Riesgo podal) */}
-              <div
-                className={`flex flex-wrap items-center gap-1.5 p-1 rounded-xl border ${tokens.superficieFlotante}`}
-                role="group"
-                aria-label={t('mapaExt.capasAria')}
-              >
-                <button
-                  type="button"
-                  aria-pressed={mostrarRutasVerdes}
-                  onClick={() => setMostrarRutasVerdes((prev) => !prev)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${tokens.focusRing} ${
-                    mostrarRutasVerdes ? tokens.corredorVerde : tokens.chipInactivo
-                  }`}
-                >
-                  <Navigation className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  <span>{t('mapaExt.rutasVerdes')}</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={mostrarRiesgoPodal}
-                  onClick={() => setMostrarRiesgoPodal((prev) => !prev)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${tokens.focusRing} ${
-                    mostrarRiesgoPodal ? tokens.alertaAsfalto : tokens.chipInactivo
-                  }`}
-                >
-                  <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  <span>{t('mapaExt.riesgoPodal')}</span>
-                </button>
-              </div>
-
-              {mensajeZonaKey && (
-                <div
-                  role="status"
-                  className={`px-3 py-1 rounded-xl border text-[11px] font-medium ${tokens.superficieFlotante}`}
-                >
-                  {t(mensajeZonaKey)}
-                </div>
-              )}
-            </div>
-
-            {/* Controles Superiores Derecha: Zoom y Restablecer */}
-            <div
-              className={`absolute top-3 right-3 z-[500] flex flex-col gap-1 p-1.5 rounded-2xl border ${tokens.superficieFlotante}`}
-              role="group"
-              aria-label={t('mapaExt.zoomAria')}
-            >
-              <button
-                type="button"
-                onClick={() => mapRef.current?.zoomIn()}
-                aria-label={t('mapaExt.acercar')}
-                title={t('mapaExt.acercar')}
-                className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors active:scale-95 ${tokens.botonControlMapa}`}
-              >
-                <ZoomIn className="w-4 h-4" aria-hidden="true" />
-              </button>
-              <span
-                aria-label={t('mapaExt.nivelZoom', { zoom: zoomActual })}
-                className={`text-[11px] font-mono font-bold text-center tabular-nums ${tokens.textoCuerpo}`}
-              >
-                z{zoomActual}
-              </span>
-              <button
-                type="button"
-                onClick={() => mapRef.current?.zoomOut()}
-                aria-label={t('mapaExt.alejar')}
-                title={t('mapaExt.alejar')}
-                className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors active:scale-95 ${tokens.botonControlMapa}`}
-              >
-                <ZoomOut className="w-4 h-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={resetearVista}
-                aria-label={t('mapaExt.restablecerVista')}
-                title={t('mapaExt.restablecerTitle')}
-                className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors active:scale-95 ${tokens.botonControlMapa}`}
-              >
-                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            </div>
-
-            {/* Leyenda inferior izquierda sin colisión con atribuciones OSM */}
-            <div className="absolute bottom-7 sm:bottom-3 left-3 z-[500] max-w-[calc(100%-1.5rem)]">
-              {!esEscritorio && !leyendaMovilAbierta ? (
-                <button
-                  type="button"
-                  aria-expanded="false"
-                  onClick={() => setLeyendaMovilAbierta(true)}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 ${tokens.superficieFlotante} ${tokens.focusRing}`}
-                >
-                  <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{t('mapaExt.leyenda')}</span>
-                </button>
-              ) : (
-                <div
-                  className={`px-3 py-2 rounded-2xl border text-[11px] flex flex-wrap items-center gap-x-3 gap-y-1.5 ${tokens.superficieFlotante}`}
-                >
-                  <span className="inline-flex items-center gap-1.5 font-semibold">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 border border-white/60" />
-                    {t('mapaExt.permitidoDemo')}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 font-semibold">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 border border-white/60" />
-                    {t('mapaExt.desconocidoAlerta')}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 font-semibold">
-                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500 border border-white/60" />
-                    {t('mapaExt.noPermitido')}
-                  </span>
-                  {!esEscritorio && (
+                  {zonaModificadaPorUsuario && (
                     <button
                       type="button"
-                      aria-label={t('mapaExt.ocultarLeyenda')}
-                      onClick={() => setLeyendaMovilAbierta(false)}
-                      className={`ml-1 p-1 rounded-lg ${tokens.botonControlMapa}`}
+                      onClick={handleBuscarEnEstaZona}
+                      className={`px-3.5 py-2 rounded-2xl border-2 border-[#F9A8B8] text-xs font-bold flex items-center gap-1.5 shadow-[0_10px_25px_-4px_rgba(80,18,40,0.45)] transition-all hover:-translate-y-0.5 active:scale-[0.98] bg-gradient-to-r from-[#501228] via-[#7E1F41] to-[#501228] text-white ${tokens.focusRing}`}
                     >
-                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      <Search className="w-3.5 h-3.5 shrink-0 text-[#F9A8B8]" aria-hidden="true" />
+                      <span>{t('mapaExt.buscarZona')}</span>
                     </button>
                   )}
                 </div>
-              )}
-            </div>
 
-            {/* Lienzo real de Leaflet */}
-            <div ref={mapContainerRef} className="w-full h-full z-10" />
-
-            {/* Tarjeta flotante para Corredor Verde o Alerta de Asfalto */}
-            {elementoInfo && (
-              <div
-                role="region"
-                aria-label={elementoInfo.data.nombre}
-                className={`absolute bottom-14 sm:bottom-12 right-3 left-3 sm:left-auto sm:w-80 z-[510] rounded-2xl border p-4 space-y-2 text-left ${tokens.superficieFlotante}`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span
-                      className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wide mb-1 ${
-                        elementoInfo.tipo === 'corredor' ? tokens.corredorVerde : tokens.alertaAsfalto
-                      }`}
-                    >
-                      {elementoInfo.tipo === 'corredor' ? t('mapaExt.corredorDemo') : t('mapaExt.alertaPodalDemo')}
-                    </span>
-                    <h3 className={`font-serif font-bold text-sm ${tokens.textoTitulo}`}>
-                      {elementoInfo.data.nombre}
-                    </h3>
-                    <p className={`text-[11px] flex items-center gap-1 ${tokens.textoMuted}`}>
-                      <MapPin className="w-3 h-3 shrink-0" aria-hidden="true" />
-                      <span>{elementoInfo.data.zona}</span>
-                    </p>
-                  </div>
+                {/* Control independiente de capas cartográficas (Rutas verdes y Riesgo podal) */}
+                <div
+                  className={`flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl border-2 backdrop-blur-md ${
+                    tokens.esClaro
+                      ? 'bg-white/95 border-[#501228]/20 shadow-[0_8px_20px_-4px_rgba(80,18,40,0.16)]'
+                      : 'bg-[#1A1017]/95 border-[#F27B91]/35 shadow-xl'
+                  }`}
+                  role="group"
+                  aria-label={t('mapaExt.capasAria')}
+                >
+                  <span className="px-2 py-0.5 rounded-lg bg-[#501228] text-[#F9A8B8] text-[9px] font-black uppercase tracking-widest">
+                    Capas
+                  </span>
                   <button
                     type="button"
-                    aria-label={t('mapaExt.cerrarAviso')}
-                    onClick={() => setElementoInfo(null)}
-                    className={`p-1.5 rounded-lg border text-xs ${tokens.botonSecundario} ${tokens.focusRing}`}
+                    aria-pressed={mostrarRutasVerdes}
+                    onClick={() => setMostrarRutasVerdes((prev) => !prev)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-all ${tokens.focusRing} ${
+                      mostrarRutasVerdes ? tokens.corredorVerde : tokens.chipInactivo
+                    }`}
                   >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    <Navigation className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>{t('mapaExt.rutasVerdes')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={mostrarRiesgoPodal}
+                    onClick={() => setMostrarRiesgoPodal((prev) => !prev)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-bold transition-all ${tokens.focusRing} ${
+                      mostrarRiesgoPodal ? tokens.alertaAsfalto : tokens.chipInactivo
+                    }`}
+                  >
+                    <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>{t('mapaExt.riesgoPodal')}</span>
                   </button>
                 </div>
-                <p className={`text-xs leading-relaxed ${tokens.textoCuerpo}`}>
-                  {elementoInfo.tipo === 'corredor'
-                    ? `${elementoInfo.data.decibelios} dB · ${t('mapaExt.sombraDetalle')} ${elementoInfo.data.sombra}. ${elementoInfo.data.detalle}`
-                    : `${elementoInfo.data.temp} · ${elementoInfo.data.alerta}`}
-                </p>
+
+                {mensajeZonaKey && (
+                  <div
+                    role="status"
+                    className={`px-3 py-1.5 rounded-xl border-2 text-[11px] font-semibold ${tokens.superficieFlotante}`}
+                  >
+                    {t(mensajeZonaKey)}
+                  </div>
+                )}
               </div>
-            )}
+
+              {/* Controles Superiores Derecha: Torre de Zoom y Brújula con acento de color */}
+              <div
+                className={`absolute top-4 right-4 z-[500] flex flex-col items-center gap-1.5 p-1.5 rounded-2xl border-2 backdrop-blur-md ${
+                  tokens.esClaro
+                    ? 'bg-white/95 border-[#501228]/25 shadow-[0_10px_25px_-5px_rgba(80,18,40,0.22)]'
+                    : 'bg-[#1A1017]/95 border-[#F27B91]/40 shadow-xl'
+                }`}
+                role="group"
+                aria-label={t('mapaExt.zoomAria')}
+              >
+                <div
+                  aria-hidden="true"
+                  className="w-8 h-6 rounded-xl bg-gradient-to-br from-[#501228] to-[#8A2348] text-[#F9A8B8] flex items-center justify-center shadow-xs"
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => mapRef.current?.zoomIn()}
+                  aria-label={t('mapaExt.acercar')}
+                  title={t('mapaExt.acercar')}
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors active:scale-95 ${tokens.botonControlMapa}`}
+                >
+                  <ZoomIn className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <span
+                  aria-label={t('mapaExt.nivelZoom', { zoom: zoomActual })}
+                  className="px-2 py-0.5 rounded-lg bg-[#501228]/10 dark:bg-[#F27B91]/20 text-[#501228] dark:text-[#F9A8B8] text-[11px] font-mono font-extrabold text-center tabular-nums"
+                >
+                  z{zoomActual}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => mapRef.current?.zoomOut()}
+                  aria-label={t('mapaExt.alejar')}
+                  title={t('mapaExt.alejar')}
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors active:scale-95 ${tokens.botonControlMapa}`}
+                >
+                  <ZoomOut className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={resetearVista}
+                  aria-label={t('mapaExt.restablecerVista')}
+                  title={t('mapaExt.restablecerTitle')}
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors active:scale-95 border-t border-slate-200 dark:border-white/10 ${tokens.botonControlMapa}`}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Esquina Inferior Izquierda: Leyenda con Píldoras de Color */}
+              <div className="absolute bottom-7 sm:bottom-4 left-4 z-[500] max-w-[calc(100%-2rem)]">
+                {!esEscritorio && !leyendaMovilAbierta ? (
+                  <button
+                    type="button"
+                    aria-expanded="false"
+                    onClick={() => setLeyendaMovilAbierta(true)}
+                    className={`px-3.5 py-2 rounded-2xl border-2 text-xs font-bold inline-flex items-center gap-2 ${tokens.superficieFlotante} ${tokens.focusRing}`}
+                  >
+                    <span className="w-5 h-5 rounded-lg bg-[#501228] text-white flex items-center justify-center">
+                      <Layers className="w-3 h-3" aria-hidden="true" />
+                    </span>
+                    <span>{t('mapaExt.leyenda')}</span>
+                  </button>
+                ) : (
+                  <div
+                    className={`p-2 rounded-2xl border-2 text-[11px] flex flex-wrap items-center gap-2 backdrop-blur-md ${
+                      tokens.esClaro
+                        ? 'bg-white/95 border-[#501228]/25 shadow-[0_10px_25px_-5px_rgba(80,18,40,0.22)]'
+                        : 'bg-[#1A1017]/95 border-[#F27B91]/40 shadow-xl'
+                    }`}
+                  >
+                    <span className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-[#501228] to-[#8A2348] text-white text-[10px] font-extrabold uppercase tracking-wider shadow-xs">
+                      Estado Pet
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-900 dark:text-emerald-200 font-bold">
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_6px_#10B981]" />
+                      {t('mapaExt.permitidoDemo')}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-900 dark:text-amber-200 font-bold">
+                      <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shadow-[0_0_6px_#F59E0B]" />
+                      {t('mapaExt.desconocidoAlerta')}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-900 dark:text-rose-200 font-bold">
+                      <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shadow-[0_0_6px_#F43F5E]" />
+                      {t('mapaExt.noPermitido')}
+                    </span>
+                    {!esEscritorio && (
+                      <button
+                        type="button"
+                        aria-label={t('mapaExt.ocultarLeyenda')}
+                        onClick={() => setLeyendaMovilAbierta(false)}
+                        className={`ml-1 p-1 rounded-lg ${tokens.botonControlMapa}`}
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Esquina Inferior Derecha: Insignia HUD de Telemetría Cartográfica */}
+              <div
+                aria-hidden="true"
+                className={`hidden md:flex items-center gap-2 px-3 py-1.5 rounded-2xl border-2 text-[11px] font-bold absolute bottom-7 right-4 z-[500] backdrop-blur-md pointer-events-none ${
+                  tokens.esClaro
+                    ? 'bg-white/95 border-[#501228]/25 text-slate-800 shadow-[0_10px_25px_-5px_rgba(80,18,40,0.22)]'
+                    : 'bg-[#1A1017]/95 border-[#F27B91]/40 text-[#FDF2F6] shadow-xl'
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-[#F27B91] animate-ping" />
+                <span className="text-[#501228] dark:text-[#F9A8B8] font-mono">GAM 9.93°N · 84.07°W</span>
+                <span className="opacity-40">|</span>
+                <span className="text-emerald-700 dark:text-emerald-300">{lugaresVisibles.length} nodos</span>
+              </div>
+
+              {/* Lienzo real de Leaflet */}
+              <div ref={mapContainerRef} className="w-full h-full z-10" />
+
+              {/* Tarjeta flotante para Corredor Verde o Alerta de Asfalto */}
+              {elementoInfo && (
+                <div
+                  role="region"
+                  aria-label={elementoInfo.data.nombre}
+                  className={`absolute bottom-16 sm:bottom-14 right-4 left-4 sm:left-auto sm:w-80 z-[510] rounded-2xl border-2 p-4 space-y-2 text-left ${tokens.superficieFlotante}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wide mb-1 ${
+                          elementoInfo.tipo === 'corredor' ? tokens.corredorVerde : tokens.alertaAsfalto
+                        }`}
+                      >
+                        {elementoInfo.tipo === 'corredor' ? t('mapaExt.corredorDemo') : t('mapaExt.alertaPodalDemo')}
+                      </span>
+                      <h3 className={`font-serif font-bold text-sm ${tokens.textoTitulo}`}>
+                        {elementoInfo.data.nombre}
+                      </h3>
+                      <p className={`text-[11px] flex items-center gap-1 ${tokens.textoMuted}`}>
+                        <MapPin className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span>{elementoInfo.data.zona}</span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={t('mapaExt.cerrarAviso')}
+                      onClick={() => setElementoInfo(null)}
+                      className={`p-1.5 rounded-lg border text-xs ${tokens.botonSecundario} ${tokens.focusRing}`}
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <p className={`text-xs leading-relaxed ${tokens.textoCuerpo}`}>
+                    {elementoInfo.tipo === 'corredor'
+                      ? `${elementoInfo.data.decibelios} dB · ${t('mapaExt.sombraDetalle')} ${elementoInfo.data.sombra}. ${elementoInfo.data.detalle}`
+                      : `${elementoInfo.data.temp} · ${elementoInfo.data.alerta}`}
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Panel Inferior en Móvil y Tablet (< 1024px) */}

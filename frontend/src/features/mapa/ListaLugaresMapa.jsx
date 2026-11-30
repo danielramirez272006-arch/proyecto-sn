@@ -251,7 +251,7 @@ export function ListaLugaresMapa({
 
       {/* Lista de tarjetas simplificadas */}
       <div
-        className={`flex-1 min-h-0 overflow-y-auto pr-1 space-y-2.5 ${
+        className={`flex-1 min-h-0 overflow-y-auto pr-1.5 space-y-2.5 gotox-scrollbar ${
           compacto ? 'overscroll-contain' : ''
         }`}
       >

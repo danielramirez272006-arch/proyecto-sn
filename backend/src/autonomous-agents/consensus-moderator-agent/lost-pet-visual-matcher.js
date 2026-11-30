@@ -31,6 +31,7 @@ class LostPetVisualMatcher {
       let confidence = 50;
       let matchReason = 'Coincidencia por proximidad geográfica';
 
+      let usedAi = false;
       if (deepSeekClient.isConfigured()) {
         try {
           const aiCheck = await deepSeekClient.generateJson({
@@ -45,12 +46,15 @@ Devuelve un JSON con:
             temperature: 0.1
           });
 
-          if (aiCheck && aiCheck.match_confidence !== undefined) {
+          if (aiCheck && typeof aiCheck.match_confidence === 'number') {
             confidence = aiCheck.match_confidence;
             matchReason = aiCheck.reason || matchReason;
+            usedAi = true;
           }
         } catch (_) {}
-      } else {
+      }
+
+      if (!usedAi) {
         // Evaluación heurística de similitud de texto (raza, color, collar)
         let score = 50;
         const lostText = `${lostPet.breed || ''} ${lostPet.color || ''} ${lostPet.notes || ''}`.toLowerCase();

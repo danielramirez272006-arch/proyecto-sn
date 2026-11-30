@@ -341,6 +341,8 @@ class AuthService {
   async _loadUserProfileDetails(userId) {
     try {
       await this._ensurePetPhotoColumn();
+      const userRows = await query('SELECT password_hash FROM users WHERE id = ?', [userId]).catch(() => []);
+      const passwordHash = userRows?.[0]?.password_hash || '';
       const vaultRows = await query('SELECT * FROM user_vaults WHERE user_id = ?', [userId]).catch(() => []);
       const petRows = await query('SELECT * FROM user_pets WHERE user_id = ? ORDER BY created_at ASC', [userId]).catch(() => []);
       const vault = vaultRows?.[0] || null;
@@ -354,13 +356,26 @@ class AuthService {
         } catch {}
       }
 
+      const isGoogleOnlyHash = String(passwordHash).startsWith('GOOGLE_OAUTH_ONLY:');
+      const isGoogleLinked =
+        prefs.auth_provider === 'google' ||
+        prefs.auth_provider === 'hybrid' ||
+        Boolean(prefs.google_sub) ||
+        Boolean(prefs.google_picture) ||
+        isGoogleOnlyHash;
+      const hasLocalPassword =
+        prefs.has_local_password === true ||
+        (!isGoogleOnlyHash && prefs.has_local_password !== false);
+
       return {
         phone: vault?.phone || null,
         zone: vault?.zone || 'San José, Costa Rica',
         picture: prefs.google_picture || null,
-        auth_provider: prefs.auth_provider || 'email',
-        has_local_password: prefs.has_local_password !== false,
-        google_linked: Boolean(prefs.google_sub),
+        auth_provider: prefs.auth_provider || (isGoogleOnlyHash ? 'google' : 'email'),
+        authProvider: isGoogleLinked ? 'google' : 'local',
+        has_local_password: hasLocalPassword,
+        hasPassword: hasLocalPassword,
+        google_linked: isGoogleLinked,
         hasPet: vault ? Boolean(vault.has_pet) : Boolean(primaryPet),
         pets: petRows || [],
         pet: primaryPet
@@ -387,7 +402,9 @@ class AuthService {
         zone: 'San José, Costa Rica',
         picture: null,
         auth_provider: 'email',
+        authProvider: 'local',
         has_local_password: true,
+        hasPassword: true,
         google_linked: false,
         hasPet: false,
         pets: [],
@@ -420,6 +437,10 @@ class AuthService {
       throw new Error('INVALID_CREDENTIALS');
     }
     const user = rows[0];
+
+    if (String(user.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:')) {
+      throw new Error('GOOGLE_ACCOUNT_NO_PASSWORD');
+    }
 
     if (!this.verifyPassword(password, user.password_hash)) {
       throw new Error('INVALID_CREDENTIALS');
@@ -707,7 +728,7 @@ class AuthService {
       isNewUser = true;
       const id = `usr_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
       const randomSecret = crypto.randomBytes(32).toString('hex');
-      const passwordHash = this.hashPassword(randomSecret);
+      const passwordHash = `GOOGLE_OAUTH_ONLY:${this.hashPassword(randomSecret)}`;
 
       await execute(
         `INSERT INTO users (id, name, email, password_hash, role)
@@ -1231,11 +1252,92 @@ class AuthService {
   }
 
   /**
+   * Establece por primera vez una contraseña local para cuentas vinculadas con Google (sin pedir contraseña previa)
+   * o cambia la contraseña existente si el usuario ya tenía una configurada.
+   */
+  async setOrChangePassword(userId, { newPassword, currentPassword = '' } = {}, req = null) {
+    const rows = await query('SELECT id, email, name, password_hash FROM users WHERE id = ?', [userId]);
+    if (!rows || rows.length === 0) {
+      throw new Error('USER_NOT_FOUND');
+    }
+    const user = rows[0];
+    const { exists, prefs } = await this._loadVaultPreferences(user.id);
+    const isGoogleOnlyHash = String(user.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:');
+    const hasLocalPassword =
+      prefs.has_local_password === true ||
+      (!isGoogleOnlyHash && prefs.has_local_password !== false);
+
+    if (hasLocalPassword) {
+      if (!currentPassword || !this.verifyPassword(currentPassword, user.password_hash)) {
+        throw new Error('INVALID_CURRENT_PASSWORD');
+      }
+    }
+
+    const strength = this.validatePasswordStrength(newPassword);
+    if (!strength.valid) {
+      const err = new Error(strength.message);
+      err.code = 'WEAK_PASSWORD';
+      throw err;
+    }
+
+    const newHash = this.hashPassword(newPassword);
+    await execute(
+      'UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [newHash, user.id]
+    );
+
+    if (exists) {
+      await this._markLocalPasswordSet(user.id);
+    } else {
+      await this._saveInitialUserVaultAndPet(user.id, {}).catch(() => {});
+      await this._markLocalPasswordSet(user.id);
+    }
+
+    await auditService.record({
+      userId: user.id,
+      action: hasLocalPassword ? 'USER_PASSWORD_CHANGED' : 'USER_PASSWORD_SET_FROM_GOOGLE',
+      resource: 'users',
+      resourceId: user.id,
+      details: { had_password: hasLocalPassword },
+      req
+    }).catch(() => {});
+
+    const changedAt = new Date().toLocaleString('es-CR', { timeZone: 'America/Costa_Rica' });
+    emailClient.sendMail({
+      to: user.email,
+      toName: user.name || '',
+      subject: hasLocalPassword
+        ? 'Tu contraseña de Synodos Pet OS fue actualizada'
+        : 'Contraseña agregada a tu cuenta de Synodos Pet OS',
+      text: `Hola ${user.name || 'explorador'}, tu contraseña local de Synodos Pet OS quedó configurada correctamente (${changedAt}).`,
+      html: this._buildPasswordChangedEmailHtml({
+        name: user.name || 'explorador',
+        changedAt,
+        appUrl: env.frontendUrl,
+      }),
+      idempotencyKey: `pwd_set_${user.id}_${Date.now()}`,
+      tags: ['auth', 'security', 'set-password'],
+    }).catch((mailErr) => {
+      console.warn('[Auth] No se pudo enviar confirmación de contraseña:', mailErr.message);
+    });
+
+    return {
+      updated: true,
+      has_password: true,
+      hasPassword: true,
+      has_local_password: true,
+      message: hasLocalPassword
+        ? 'Tu contraseña se ha actualizado correctamente.'
+        : 'Contraseña agregada con éxito. Ahora puedes iniciar sesión tanto con Google como con tu correo y contraseña.'
+    };
+  }
+
+  /**
    * Baja del sistema y eliminación/anonimización de datos personales (Ley N.º 8968 CR)
    */
   async deleteAccount(
     userId,
-    { password, googleCredential = null, reason = 'Solicitud del titular (Ley N.º 8968)', fetchImpl = fetch } = {},
+    { password = '', confirmEmail = '', googleCredential = null, reason = 'Solicitud del titular (Ley N.º 8968)', fetchImpl = fetch } = {},
     req = null
   ) {
     const rows = await query('SELECT id, email, name, password_hash FROM users WHERE id = ?', [userId]);
@@ -1244,7 +1346,10 @@ class AuthService {
     }
     const user = rows[0];
     const { prefs } = await this._loadVaultPreferences(user.id);
-    const hasLocalPassword = prefs.has_local_password !== false;
+    const isGoogleOnlyHash = String(user.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:');
+    const hasLocalPassword =
+      prefs.has_local_password === true ||
+      (!isGoogleOnlyHash && prefs.has_local_password !== false);
 
     if (googleCredential) {
       const gUser = await this.verifyGoogleIdToken(googleCredential, { fetchImpl });
@@ -1253,12 +1358,17 @@ class AuthService {
       if (!emailMatches || !subMatches) {
         throw new Error('GOOGLE_ACCOUNT_MISMATCH');
       }
-    } else if (!hasLocalPassword && !password) {
-      throw new Error('GOOGLE_REAUTH_REQUIRED');
-    } else if (!password || !this.verifyPassword(password, user.password_hash)) {
-      if (!hasLocalPassword) {
+    } else if (!hasLocalPassword) {
+      const userEmailNorm = String(user.email || '').trim().toLowerCase();
+      const candidateConfirm = String(confirmEmail || '').trim().toLowerCase();
+      if (candidateConfirm) {
+        if (candidateConfirm !== userEmailNorm && candidateConfirm !== 'eliminar') {
+          throw new Error('INVALID_EMAIL_CONFIRMATION');
+        }
+      } else {
         throw new Error('GOOGLE_REAUTH_REQUIRED');
       }
+    } else if (!password || !this.verifyPassword(password, user.password_hash)) {
       throw new Error('INVALID_CREDENTIALS');
     }
 

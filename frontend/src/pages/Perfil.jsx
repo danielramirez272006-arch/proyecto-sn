@@ -36,7 +36,10 @@ import {
   ArrowRight,
   Trash2,
   FileCheck2,
-  Cookie
+  Cookie,
+  KeyRound,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 export function Perfil({ embebido = false }) {
@@ -48,7 +51,8 @@ export function Perfil({ embebido = false }) {
     esAdmin,
     cerrarSesion,
     cargarBovedaBackend,
-    guardarBovedaBackend
+    guardarBovedaBackend,
+    marcarPasswordCreada
   } = useSesion();
   const navigate = useNavigate();
   const location = useLocation();
@@ -163,6 +167,75 @@ export function Perfil({ embebido = false }) {
     navigate('/acceso');
   };
 
+  // Detección de cuenta vinculada con Google y estado de contraseña local
+  const esCuentaGoogle =
+    usuario?.authProvider === 'google' ||
+    boveda?.preferences?.auth_provider === 'google' ||
+    Boolean(boveda?.preferences?.google_picture);
+
+  const tienePasswordLocal =
+    usuario?.hasPassword !== undefined
+      ? Boolean(usuario.hasPassword)
+      : boveda?.preferences?.has_local_password !== undefined
+      ? Boolean(boveda.preferences.has_local_password)
+      : !esCuentaGoogle;
+
+  // Estados para Establecer / Cambiar Contraseña Local (Opción 1 para cuentas Google)
+  const [mostrarFormPassword, setMostrarFormPassword] = useState(false);
+  const [passwordActual, setPasswordActual] = useState('');
+  const [nuevaPassword, setNuevaPassword] = useState('');
+  const [confirmarPassword, setConfirmarPassword] = useState('');
+  const [verNuevaPassword, setVerNuevaPassword] = useState(false);
+  const [guardandoPassword, setGuardandoPassword] = useState(false);
+  const [mensajePasswordOk, setMensajePasswordOk] = useState('');
+  const [errorPassword, setErrorPassword] = useState('');
+
+  const reglasPassword = [
+    { id: 'len', label: '8+ caracteres', ok: nuevaPassword.length >= 8 },
+    { id: 'case', label: 'Mayúscula y minúscula', ok: /[A-Z]/.test(nuevaPassword) && /[a-z]/.test(nuevaPassword) },
+    { id: 'num', label: 'Al menos 1 número', ok: /[0-9]/.test(nuevaPassword) },
+    { id: 'sym', label: '1 símbolo (@$!%*?&#._-)', ok: /[^A-Za-z0-9]/.test(nuevaPassword) }
+  ];
+  const puntajePassword = reglasPassword.filter((r) => r.ok).length;
+
+  const handleGuardarPassword = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    setErrorPassword('');
+    setMensajePasswordOk('');
+
+    if (tienePasswordLocal && !passwordActual.trim()) {
+      setErrorPassword('Ingresa tu contraseña actual para confirmar el cambio.');
+      return;
+    }
+    if (puntajePassword < 4) {
+      setErrorPassword('La nueva contraseña debe cumplir los 4 requisitos de seguridad.');
+      return;
+    }
+    if (nuevaPassword !== confirmarPassword) {
+      setErrorPassword('Las contraseñas no coinciden.');
+      return;
+    }
+
+    setGuardandoPassword(true);
+    try {
+      const res = await authService.setPassword({
+        newPassword: nuevaPassword,
+        currentPassword: tienePasswordLocal ? passwordActual : ''
+      });
+      marcarPasswordCreada();
+      setPasswordActual('');
+      setNuevaPassword('');
+      setConfirmarPassword('');
+      setMostrarFormPassword(false);
+      setMensajePasswordOk(res.message);
+      setTimeout(() => setMensajePasswordOk(''), 6000);
+    } catch (err) {
+      setErrorPassword(err?.message || 'No se pudo guardar la contraseña.');
+    } finally {
+      setGuardandoPassword(false);
+    }
+  };
+
   // Estados para Baja del Sistema y Eliminación de Datos Personales (Ley N.º 8968 CR)
   const [mostrarFormBaja, setMostrarFormBaja] = useState(false);
   const [passwordBaja, setPasswordBaja] = useState('');
@@ -176,7 +249,14 @@ export function Perfil({ embebido = false }) {
     e.preventDefault();
     setErrorBaja('');
 
-    if (!passwordBaja || passwordBaja.trim().length < 4) {
+    if (!tienePasswordLocal) {
+      const correoIngresado = String(passwordBaja || '').trim().toLowerCase();
+      const correoCuenta = String(perfilUsuario.correo || '').trim().toLowerCase();
+      if (correoIngresado !== correoCuenta && correoIngresado !== 'eliminar') {
+        setErrorBaja(`Escribe tu correo (${perfilUsuario.correo}) para confirmar la baja.`);
+        return;
+      }
+    } else if (!passwordBaja || passwordBaja.trim().length < 4) {
       setErrorBaja(t('perfil.errPassReq'));
       return;
     }
@@ -189,7 +269,7 @@ export function Perfil({ embebido = false }) {
     try {
       const res = await authService.deleteAccount({
         email: perfilUsuario.correo,
-        password: passwordBaja,
+        ...(tienePasswordLocal ? { password: passwordBaja } : { confirmEmail: passwordBaja.trim() }),
         reason: motivoBaja
       });
       setComprobanteBaja(res);
@@ -605,24 +685,237 @@ export function Perfil({ embebido = false }) {
                 </div>
               </Card>
 
+              {/* Tarjeta Profesional: Agregar Contraseña en 1 Paso (Cuentas Google) o Cambiar Contraseña */}
+              <Card className="p-6 border-slate-200/80 dark:border-white/10 space-y-4 text-left">
+                <div className="flex items-start justify-between gap-3 pb-2 border-b border-slate-100 dark:border-white/10">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {esCuentaGoogle && (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
+                          <svg className="w-3 h-3" viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="#4285F4"
+                              d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                            />
+                            <path
+                              fill="#34A853"
+                              d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                            />
+                            <path
+                              fill="#FBBC05"
+                              d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                            />
+                            <path
+                              fill="#EA4335"
+                              d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                            />
+                          </svg>
+                          <span>Vinculado con Google</span>
+                        </span>
+                      )}
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                          tienePasswordLocal
+                            ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50'
+                            : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/50'
+                        }`}
+                      >
+                        <KeyRound className="w-3 h-3" />
+                        <span>{tienePasswordLocal ? 'Contraseña configurada ✓' : 'Sin contraseña local'}</span>
+                      </span>
+                    </div>
+                    <h3 className="font-serif font-bold text-base text-[#111827] dark:text-white">
+                      {tienePasswordLocal ? 'Seguridad y Contraseña de Acceso' : 'Agregar Contraseña de Acceso'}
+                    </h3>
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {tienePasswordLocal
+                    ? 'Tu cuenta cuenta con contraseña activa para iniciar sesión con tu correo electrónico además de Google.'
+                    : 'Iniciaste sesión con Google, por lo que no has creado una contraseña aún. Si deseas entrar también con tu correo y contraseña, agrégala aquí en un solo paso.'}
+                </p>
+
+                {mensajePasswordOk && (
+                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{mensajePasswordOk}</span>
+                  </div>
+                )}
+
+                {!tienePasswordLocal || mostrarFormPassword ? (
+                  <div className="space-y-3 pt-1 text-xs">
+                    {tienePasswordLocal && (
+                      <div>
+                        <label className="text-slate-500 dark:text-slate-400 block mb-1 font-medium">
+                          Contraseña actual
+                        </label>
+                        <input
+                          type="password"
+                          value={passwordActual}
+                          onChange={(e) => setPasswordActual(e.target.value)}
+                          placeholder="Ingresa tu contraseña actual"
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#162032] text-slate-800 dark:text-white text-xs"
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="text-slate-500 dark:text-slate-400 block mb-1 font-medium">
+                        {tienePasswordLocal ? 'Nueva contraseña' : 'Crear contraseña'}
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={verNuevaPassword ? 'text' : 'password'}
+                          value={nuevaPassword}
+                          onChange={(e) => setNuevaPassword(e.target.value)}
+                          placeholder="Mínimo 8 caracteres, mayúscula, número y símbolo"
+                          className="w-full pl-3 pr-9 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#162032] text-slate-800 dark:text-white text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setVerNuevaPassword((v) => !v)}
+                          aria-label="Mostrar u ocultar contraseña"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                        >
+                          {verNuevaPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {nuevaPassword.length > 0 && (
+                      <div className="space-y-1.5 p-2.5 rounded-xl bg-slate-50 dark:bg-[#162032]/70 border border-slate-200/70 dark:border-white/10">
+                        <div className="grid grid-cols-4 gap-1">
+                          {[1, 2, 3, 4].map((n) => (
+                            <div
+                              key={n}
+                              className={`h-1.5 rounded-full transition-colors ${
+                                puntajePassword >= n
+                                  ? puntajePassword === 4
+                                    ? 'bg-emerald-500'
+                                    : puntajePassword >= 2
+                                    ? 'bg-amber-500'
+                                    : 'bg-rose-500'
+                                  : 'bg-slate-200 dark:bg-white/10'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-2 gap-1 pt-0.5">
+                          {reglasPassword.map((r) => (
+                            <span
+                              key={r.id}
+                              className={`text-[10px] flex items-center gap-1 ${
+                                r.ok ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-slate-400'
+                              }`}
+                            >
+                              <span>{r.ok ? '✓' : '○'}</span>
+                              <span>{r.label}</span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="text-slate-500 dark:text-slate-400 block mb-1 font-medium">
+                        Confirmar contraseña
+                      </label>
+                      <input
+                        type={verNuevaPassword ? 'text' : 'password'}
+                        value={confirmarPassword}
+                        onChange={(e) => setConfirmarPassword(e.target.value)}
+                        placeholder="Repite la contraseña"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#162032] text-slate-800 dark:text-white text-xs"
+                      />
+                    </div>
+
+                    {errorPassword && (
+                      <p className="text-[11px] text-rose-500 font-semibold flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{errorPassword}</span>
+                      </p>
+                    )}
+
+                    <div className="flex items-center gap-2 pt-1">
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        icon={KeyRound}
+                        disabled={guardandoPassword || !nuevaPassword || !confirmarPassword}
+                        onClick={handleGuardarPassword}
+                      >
+                        {guardandoPassword
+                          ? 'Guardando...'
+                          : tienePasswordLocal
+                          ? 'Actualizar contraseña'
+                          : 'Agregar contraseña'}
+                      </Button>
+                      {tienePasswordLocal && mostrarFormPassword && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMostrarFormPassword(false);
+                            setErrorPassword('');
+                            setPasswordActual('');
+                            setNuevaPassword('');
+                            setConfirmarPassword('');
+                          }}
+                          className="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-white"
+                        >
+                          Cancelar
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      icon={KeyRound}
+                      onClick={() => {
+                        setMostrarFormPassword(true);
+                        setErrorPassword('');
+                        setMensajePasswordOk('');
+                      }}
+                    >
+                      Cambiar contraseña
+                    </Button>
+                  </div>
+                )}
+              </Card>
+
               <Card className="p-6 border-rose-500/25 bg-rose-500/5 space-y-3 text-left">
                 <h3 className="font-serif font-bold text-sm text-rose-500 flex items-center gap-2">
                   <Trash2 className="w-4 h-4" />
                   <span>Eliminar Cuenta y Datos (Ley N.º 8968)</span>
                 </h3>
                 <p className="text-[11px] opacity-80 leading-relaxed">
-                  Ejerce tu derecho de supresión: elimina tus mascotas, bóveda y sesiones de forma irreversible.
+                  {tienePasswordLocal
+                    ? 'Ejerce tu derecho de supresión: elimina tus mascotas, bóveda y sesiones de forma irreversible.'
+                    : `Ejerce tu derecho de supresión: como iniciaste con Google sin contraseña local, escribe tu correo (${perfilUsuario.correo}) para confirmar la baja.`}
                 </p>
                 {mensajeBaja && (
                   <p className="text-[11px] text-rose-400 font-semibold">{mensajeBaja}</p>
                 )}
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
-                    type="password"
+                    type={tienePasswordLocal ? 'password' : 'email'}
                     value={claveBaja}
                     onChange={(e) => setClaveBaja(e.target.value)}
-                    placeholder="Confirma tu contraseña"
-                    aria-label="Confirma tu contraseña para eliminar cuenta"
+                    placeholder={
+                      tienePasswordLocal
+                        ? 'Confirma tu contraseña'
+                        : `Escribe ${perfilUsuario.correo || 'tu correo'}`
+                    }
+                    aria-label={
+                      tienePasswordLocal
+                        ? 'Confirma tu contraseña para eliminar cuenta'
+                        : 'Confirma tu correo electrónico para eliminar cuenta'
+                    }
                     className="flex-1 px-3 py-2 rounded-xl border border-rose-500/30 bg-transparent text-xs outline-none"
                   />
                   <Button
@@ -635,11 +928,21 @@ export function Perfil({ embebido = false }) {
                       setMensajeBaja('');
                       setEliminandoCuenta(true);
                       try {
-                        await api.post('/auth/delete-account', { password: claveBaja });
+                        await api.post(
+                          '/auth/delete-account',
+                          tienePasswordLocal
+                            ? { password: claveBaja }
+                            : { confirmEmail: claveBaja.trim() }
+                        );
                         cerrarSesion();
                         navigate('/', { replace: true });
                       } catch (err) {
-                        setMensajeBaja(err?.message || 'Contraseña incorrecta o sesión no válida.');
+                        setMensajeBaja(
+                          err?.message ||
+                            (tienePasswordLocal
+                              ? 'Contraseña incorrecta o sesión no válida.'
+                              : 'El correo ingresado no coincide con el de tu cuenta.')
+                        );
                       } finally {
                         setEliminandoCuenta(false);
                       }
@@ -1118,13 +1421,19 @@ export function Perfil({ embebido = false }) {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
                         <label className="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                          {t('perfil.lblPassBaja')}
+                          {tienePasswordLocal
+                            ? t('perfil.lblPassBaja')
+                            : 'Confirma tu correo electrónico (Cuenta Google)'}
                         </label>
                         <input
-                          type="password"
+                          type={tienePasswordLocal ? 'password' : 'email'}
                           value={passwordBaja}
                           onChange={(e) => setPasswordBaja(e.target.value)}
-                          placeholder={t('perfil.phPassBaja')}
+                          placeholder={
+                            tienePasswordLocal
+                              ? t('perfil.phPassBaja')
+                              : `Escribe ${perfilUsuario.correo || 'tu correo'}`
+                          }
                           required
                           className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#162032] text-slate-900 dark:text-white"
                         />

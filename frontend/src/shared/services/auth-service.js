@@ -155,17 +155,36 @@ export const authService = {
   },
 
   /**
-   * Solicita la baja del sistema y eliminación/anonimización de datos personales (Ley N.º 8968 CR)
-   * previa confirmación de identidad.
+   * Establece por primera vez una contraseña local para usuarios que iniciaron con Google
+   * (sin pedir contraseña previa) o actualiza la contraseña actual si ya tenían una.
    */
-  async deleteAccount({ email, password, reason = 'Solicitud de supresión ARCO (Ley N.º 8968)' }) {
+  async setPassword({ newPassword, currentPassword = '' }) {
+    const data = await api.post('/auth/set-password', {
+      newPassword,
+      ...(currentPassword ? { currentPassword } : {})
+    });
+    return {
+      ok: true,
+      hasPassword: true,
+      message:
+        data?.message ||
+        'Contraseña guardada con éxito. Ahora puedes iniciar sesión tanto con Google como con tu correo y contraseña.'
+    };
+  },
+
+  /**
+   * Solicita la baja del sistema y eliminación/anonimización de datos personales (Ley N.º 8968 CR)
+   * previa confirmación de identidad (contraseña o confirmación de correo para cuentas solo Google).
+   */
+  async deleteAccount({ email, password = '', confirmEmail = '', reason = 'Solicitud de supresión ARCO (Ley N.º 8968)' }) {
     const receiptId = `DEL-8968-${Date.now().toString().slice(-6)}`;
     const timestamp = new Date().toISOString();
 
     try {
       const data = await api.post('/auth/delete-account', {
         email,
-        password,
+        ...(password ? { password } : {}),
+        ...(confirmEmail ? { confirmEmail } : {}),
         reason
       });
       clearAuthTokens();
@@ -179,7 +198,12 @@ export const authService = {
       };
     } catch (err) {
       if (err?.status === 401 || err?.status === 403) {
-        throw new Error('No se pudo confirmar tu identidad. Verifica tu contraseña actual.');
+        throw new Error(
+          err?.message ||
+            (confirmEmail
+              ? 'El correo ingresado no coincide con el correo de tu cuenta.'
+              : 'No se pudo confirmar tu identidad. Verifica tu contraseña actual.')
+        );
       }
       // Registrar solicitud en bitácora local si el endpoint del backend aún no está montado
       if (typeof localStorage !== 'undefined') {

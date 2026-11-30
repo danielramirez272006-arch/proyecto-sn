@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const authController = require('./auth-controller');
-const { authLimiter, loginEmailLimiter } = require('../../shared/middlewares/rate-limiter');
+const { authLimiter, loginEmailLimiter, forgotPasswordEmailLimiter } = require('../../shared/middlewares/rate-limiter');
 const { requireAuth } = require('../../shared/middlewares/auth-role-guard');
 const { validateBody } = require('../../middlewares/input-validator');
 
@@ -33,6 +33,7 @@ router.post(
 router.post(
   '/forgot-password',
   authLimiter,
+  forgotPasswordEmailLimiter,
   validateBody({
     email: { required: true, type: 'string', pattern: EMAIL_RE, patternMessage: 'Debes proporcionar un correo electrónico válido.' }
   }),

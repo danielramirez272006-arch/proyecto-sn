@@ -1296,16 +1296,34 @@ class AuthService {
     );
 
     const outboxId = `ntf_del_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const deletionSubject = 'Confirmación de eliminación de datos personales (Ley N.º 8968) — Synodos';
+    const deletionText = `Tu solicitud (${reqId}) fue procesada. Tus datos personales y sesiones en Synodos Pet OS fueron eliminados/anonimizados conforme a la Ley N.º 8968 de Costa Rica.`;
     await execute(
       `INSERT INTO notification_outbox (id, recipient_email, subject, body, status)
        VALUES (?, ?, ?, ?, 'pending')`,
-      [
-        outboxId,
-        originalEmail,
-        'Confirmación de eliminación de datos personales (Ley N.º 8968) — Synodos',
-        `Tu solicitud (${reqId}) fue procesada. Tus datos personales y sesiones fueron eliminados/anonimizados.`
-      ]
+      [outboxId, originalEmail, deletionSubject, deletionText]
     ).catch(() => {});
+
+    const processedAtCr = new Date().toLocaleString('es-CR', { timeZone: 'America/Costa_Rica' });
+    emailClient.sendMail({
+      to: originalEmail,
+      toName: user.name || '',
+      subject: deletionSubject,
+      text: deletionText,
+      html: this._buildAccountDeletedEmailHtml({
+        name: user.name || 'titular',
+        requestId: reqId,
+        processedAt: processedAtCr,
+      }),
+      idempotencyKey: outboxId,
+      tags: ['auth', 'ley8968', 'account-deleted'],
+    }).then((mailResult) => {
+      if (mailResult && mailResult.provider === 'brevo') {
+        execute(`UPDATE notification_outbox SET status = 'sent' WHERE id = ?`, [outboxId]).catch(() => {});
+      }
+    }).catch((mailErr) => {
+      console.warn('[Auth] No se pudo enviar comprobante de baja Ley 8968:', mailErr.message);
+    });
 
     await auditService.record({
       userId: user.id,
@@ -1622,6 +1640,90 @@ class AuthService {
           <tr>
             <td style="padding:15px 30px;text-align:center;font-size:12px;color:#6B7280;">
               Synodos Pet OS · Costa Rica · Notificación automática de seguridad
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+  }
+
+  _buildAccountDeletedEmailHtml({ name = 'titular', requestId = '', processedAt = '' } = {}) {
+    const safeName = String(name || 'titular')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+    const safeReqId = String(requestId || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeDate = String(processedAt || new Date().toISOString())
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const logoUrl = 'https://hnnnreowlbtqqjhpmdvd.supabase.co/storage/v1/object/public/gotox-place-photos-public/brand/synodos-logo.jpg';
+
+    return `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Comprobante de eliminación · Ley N.° 8968</title>
+</head>
+<body style="margin:0;padding:24px 12px;background-color:#F6F1F4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1F2937;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">
+    Comprobante Ley N.° 8968: tu cuenta y datos personales en Synodos Pet OS fueron eliminados/anonimizados.&nbsp;&zwnj;&nbsp;&zwnj;
+  </div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;margin:0 auto;">
+    <tr>
+      <td style="background:#FFFFFF;border-radius:20px;overflow:hidden;border:1px solid #E9D8E1;box-shadow:0 12px 30px rgba(80,18,40,0.08);">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:linear-gradient(135deg,#501228 0%,#6F1D3A 100%);background-color:#501228;">
+          <tr>
+            <td style="padding:26px 30px 22px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td width="58" valign="middle" style="padding-right:14px;">
+                    <img src="${logoUrl}" alt="Synodos Pet OS" width="50" height="50" style="display:block;border-radius:14px;border:2px solid rgba(255,255,255,0.28);background:#FFFFFF;object-fit:cover;" />
+                  </td>
+                  <td valign="middle">
+                    <div style="display:inline-block;background:rgba(29,164,129,0.22);color:#A7F3D0;font-size:11px;font-weight:700;letter-spacing:0.08em;padding:4px 10px;border-radius:999px;margin-bottom:6px;">
+                      LEY N.° 8968 · COSTA RICA
+                    </div>
+                    <h1 style="margin:0;color:#FFFFFF;font-size:21px;line-height:1.25;font-weight:800;">
+                      Eliminación de cuenta completada
+                    </h1>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <div style="height:4px;background:#1DA481;font-size:0;line-height:0;">&nbsp;</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+          <tr>
+            <td style="padding:26px 30px 24px;">
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#374151;">
+                Hola <strong>${safeName}</strong>, te confirmamos que procesamos tu solicitud de baja y eliminación/anonimización de datos personales en <strong>Synodos Pet OS</strong>.
+              </p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:18px;">
+                <tr>
+                  <td style="padding:12px 14px;background:#FAF6F8;border:1px solid #EFE2E8;border-radius:12px;font-size:13.5px;color:#374151;line-height:1.6;">
+                    <strong>Comprobante:</strong> ${safeReqId}<br />
+                    <strong>Fecha y hora (Costa Rica):</strong> ${safeDate}<br />
+                    <strong>Acciones aplicadas:</strong> perfil, mascotas, bóveda, historial de chat y sesiones revocadas/eliminadas.
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0;font-size:13px;line-height:1.6;color:#6B7280;">
+                Solo se conservan registros de auditoría anonimizados conforme a la obligación legal vigente. Gracias por haber sido parte de Synodos Pet OS.
+              </p>
+            </td>
+          </tr>
+        </table>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#FAF7F9;border-top:1px solid #EFE4EA;">
+          <tr>
+            <td style="padding:15px 30px;text-align:center;font-size:12px;color:#6B7280;">
+              Synodos Pet OS · Protección de datos personales (Ley N.° 8968 CR)
             </td>
           </tr>
         </table>

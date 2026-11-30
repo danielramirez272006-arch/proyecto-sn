@@ -14,7 +14,7 @@ function securityHeaders(req, res, next) {
   res.setHeader('X-XSS-Protection', '0');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
-  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Opener-Policy', esApi ? 'same-origin' : 'same-origin-allow-popups');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), payment=(), usb=(), geolocation=(self)');
 
   if (esApi && !esDocumentacion) {
@@ -23,16 +23,17 @@ function securityHeaders(req, res, next) {
       "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     );
   } else if (!esDocumentacion) {
-    // CSP endurecida para el SPA compilado (React + Leaflet OSM + fotos de Supabase Storage)
+    // CSP endurecida para el SPA compilado (React + Leaflet OSM + Google Sign-In + fotos de Supabase Storage)
     res.setHeader(
       'Content-Security-Policy',
       [
         "default-src 'self'",
-        "script-src 'self'",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "script-src 'self' https://accounts.google.com/gsi/client",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
         "font-src 'self' https://fonts.gstatic.com data:",
-        "img-src 'self' data: blob: https://*.supabase.co https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
-        "connect-src 'self' https://*.supabase.co",
+        "img-src 'self' data: blob: https://*.supabase.co https://*.googleusercontent.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
+        "connect-src 'self' https://*.supabase.co https://accounts.google.com/gsi/",
+        "frame-src https://accounts.google.com/gsi/",
         "media-src 'self' blob: https://*.supabase.co",
         "object-src 'none'",
         "frame-ancestors 'none'",

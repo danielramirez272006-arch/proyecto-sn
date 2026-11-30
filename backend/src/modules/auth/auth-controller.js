@@ -50,6 +50,34 @@ class AuthController {
     }
   }
 
+  async googleLogin(req, res, next) {
+    try {
+      const { credential, termsVersion } = req.body || {};
+      if (!credential) return badRequest(res, 'El token credential de Google es requerido');
+
+      const result = await authService.loginWithGoogle({ credential, termsVersion }, req);
+      setRefreshCookie(res, result.refresh_token);
+      return success(res, result);
+    } catch (err) {
+      if (err.message === 'GOOGLE_OAUTH_NOT_CONFIGURED') {
+        return res.status(503).json({
+          ok: false,
+          error: { code: 'GOOGLE_OAUTH_NOT_CONFIGURED', message: 'Inicio de sesión con Google aún no está configurado en el servidor.' }
+        });
+      }
+      if (err.message === 'INVALID_GOOGLE_TOKEN') {
+        return unauthorized(res, 'Token de Google inválido o expirado');
+      }
+      if (err.message === 'GOOGLE_VERIFY_UNAVAILABLE') {
+        return res.status(502).json({
+          ok: false,
+          error: { code: 'GOOGLE_VERIFY_UNAVAILABLE', message: 'No se pudo verificar el token con Google en este momento.' }
+        });
+      }
+      next(err);
+    }
+  }
+
   async register(req, res, next) {
     try {
       const {

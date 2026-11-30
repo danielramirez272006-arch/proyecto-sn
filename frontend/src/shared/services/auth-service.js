@@ -41,6 +41,16 @@ export const authService = {
     return data;
   },
 
+  async getGoogleConfig() {
+    return api.get('/auth/google/config');
+  },
+
+  async loginWithGoogle({ credential }) {
+    const data = await api.post('/auth/google', { credential });
+    saveAuthTokens(data);
+    return data;
+  },
+
   /**
    * Registra una nueva cuenta en el backend incluyendo el consentimiento explícito Ley 8968.
    */

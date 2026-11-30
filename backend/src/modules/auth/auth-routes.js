@@ -58,6 +58,24 @@ router.post(
   }),
   (req, res, next) => authController.deleteAccount(req, res, next)
 );
+router.get('/google/config', (req, res) => {
+  const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+  return res.json({
+    ok: true,
+    data: {
+      enabled: Boolean(clientId),
+      client_id: clientId || null,
+    },
+  });
+});
+router.post(
+  '/google',
+  authLimiter,
+  validateBody({
+    credential: { required: true, type: 'string', minLength: 20 }
+  }),
+  (req, res, next) => authController.googleLogin(req, res, next)
+);
 router.post('/refresh', authLimiter, (req, res, next) => authController.refresh(req, res, next));
 router.post('/logout', (req, res, next) => authController.logout(req, res, next));
 router.post('/guest-session', (req, res, next) => authController.createGuestSession(req, res, next));

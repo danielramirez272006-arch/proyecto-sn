@@ -358,6 +358,9 @@ class AuthService {
         phone: vault?.phone || null,
         zone: vault?.zone || 'San José, Costa Rica',
         picture: prefs.google_picture || null,
+        auth_provider: prefs.auth_provider || 'email',
+        has_local_password: prefs.has_local_password !== false,
+        google_linked: Boolean(prefs.google_sub),
         hasPet: vault ? Boolean(vault.has_pet) : Boolean(primaryPet),
         pets: petRows || [],
         pet: primaryPet
@@ -382,6 +385,10 @@ class AuthService {
       return {
         phone: null,
         zone: 'San José, Costa Rica',
+        picture: null,
+        auth_provider: 'email',
+        has_local_password: true,
+        google_linked: false,
         hasPet: false,
         pets: [],
         pet: null
@@ -611,20 +618,68 @@ class AuthService {
     };
   }
 
-  async _saveGooglePictureToVault(userId, pictureUrl) {
-    if (!this._isSafeGooglePictureUrl(pictureUrl)) return;
+  async _loadVaultPreferences(userId) {
     try {
-      await this._ensurePetPhotoColumn();
       const rows = await query('SELECT preferences_json FROM user_vaults WHERE user_id = ?', [userId]).catch(() => []);
-      if (!rows || rows.length === 0) return;
+      if (!rows || rows.length === 0) return { exists: false, prefs: {} };
       let prefs = {};
       try {
         prefs = typeof rows[0].preferences_json === 'string'
           ? JSON.parse(rows[0].preferences_json)
           : (rows[0].preferences_json || {});
       } catch {}
-      if (prefs.google_picture === pictureUrl) return;
-      prefs.google_picture = pictureUrl;
+      return { exists: true, prefs };
+    } catch (_) {
+      return { exists: false, prefs: {} };
+    }
+  }
+
+  async _saveGoogleMetadataToVault(userId, { pictureUrl = null, googleSub = null, isNewUser = false } = {}) {
+    try {
+      await this._ensurePetPhotoColumn();
+      const { exists, prefs } = await this._loadVaultPreferences(userId);
+      if (!exists) return;
+
+      let changed = false;
+      if (pictureUrl && this._isSafeGooglePictureUrl(pictureUrl) && prefs.google_picture !== pictureUrl) {
+        prefs.google_picture = pictureUrl;
+        changed = true;
+      }
+      if (googleSub && !prefs.google_sub) {
+        prefs.google_sub = String(googleSub);
+        changed = true;
+      }
+      if (isNewUser) {
+        if (prefs.auth_provider !== 'google') {
+          prefs.auth_provider = 'google';
+          changed = true;
+        }
+        if (prefs.has_local_password !== false) {
+          prefs.has_local_password = false;
+          changed = true;
+        }
+      } else if (!prefs.auth_provider) {
+        prefs.auth_provider = 'hybrid';
+        prefs.has_local_password = true;
+        changed = true;
+      }
+
+      if (!changed) return;
+      await execute(
+        'UPDATE user_vaults SET preferences_json = ? WHERE user_id = ?',
+        [JSON.stringify(prefs), userId]
+      ).catch(() => {});
+    } catch (_) {}
+  }
+
+  async _markLocalPasswordSet(userId) {
+    try {
+      const { exists, prefs } = await this._loadVaultPreferences(userId);
+      if (!exists) return;
+      prefs.has_local_password = true;
+      if (prefs.auth_provider === 'google') {
+        prefs.auth_provider = 'hybrid';
+      }
       await execute(
         'UPDATE user_vaults SET preferences_json = ? WHERE user_id = ?',
         [JSON.stringify(prefs), userId]
@@ -644,6 +699,10 @@ class AuthService {
 
     if (rows && rows.length > 0) {
       user = rows[0];
+      const { prefs } = await this._loadVaultPreferences(user.id);
+      if (prefs.google_sub && gUser.sub && String(prefs.google_sub) !== String(gUser.sub)) {
+        throw new Error('GOOGLE_ACCOUNT_MISMATCH');
+      }
     } else {
       isNewUser = true;
       const id = `usr_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
@@ -678,9 +737,11 @@ class AuthService {
       user = { id, name: gUser.name, email: gUser.email, role: 'client' };
     }
 
-    if (gUser.picture) {
-      await this._saveGooglePictureToVault(user.id, gUser.picture);
-    }
+    await this._saveGoogleMetadataToVault(user.id, {
+      pictureUrl: gUser.picture || null,
+      googleSub: gUser.sub || null,
+      isNewUser,
+    });
 
     const tokenPayload = {
       id: user.id,
@@ -1125,6 +1186,7 @@ class AuthService {
       'UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
       [newHash, user.id]
     );
+    await this._markLocalPasswordSet(user.id);
     await execute(
       'UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ?',
       [record.id]
@@ -1171,14 +1233,32 @@ class AuthService {
   /**
    * Baja del sistema y eliminación/anonimización de datos personales (Ley N.º 8968 CR)
    */
-  async deleteAccount(userId, { password, reason = 'Solicitud del titular (Ley N.º 8968)' } = {}, req = null) {
+  async deleteAccount(
+    userId,
+    { password, googleCredential = null, reason = 'Solicitud del titular (Ley N.º 8968)', fetchImpl = fetch } = {},
+    req = null
+  ) {
     const rows = await query('SELECT id, email, name, password_hash FROM users WHERE id = ?', [userId]);
     if (!rows || rows.length === 0) {
       throw new Error('USER_NOT_FOUND');
     }
     const user = rows[0];
+    const { prefs } = await this._loadVaultPreferences(user.id);
+    const hasLocalPassword = prefs.has_local_password !== false;
 
-    if (!this.verifyPassword(password, user.password_hash)) {
+    if (googleCredential) {
+      const gUser = await this.verifyGoogleIdToken(googleCredential, { fetchImpl });
+      const emailMatches = gUser.email === String(user.email || '').trim().toLowerCase();
+      const subMatches = !prefs.google_sub || String(prefs.google_sub) === String(gUser.sub);
+      if (!emailMatches || !subMatches) {
+        throw new Error('GOOGLE_ACCOUNT_MISMATCH');
+      }
+    } else if (!hasLocalPassword && !password) {
+      throw new Error('GOOGLE_REAUTH_REQUIRED');
+    } else if (!password || !this.verifyPassword(password, user.password_hash)) {
+      if (!hasLocalPassword) {
+        throw new Error('GOOGLE_REAUTH_REQUIRED');
+      }
       throw new Error('INVALID_CREDENTIALS');
     }
 

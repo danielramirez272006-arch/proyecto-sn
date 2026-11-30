@@ -54,7 +54,9 @@ router.post(
   requireAuth,
   authLimiter,
   validateBody({
-    password: { required: true, type: 'string', minLength: 1 }
+    password: { required: false, type: 'string', minLength: 1, maxLength: 128 },
+    google_credential: { required: false, type: 'string', minLength: 20, maxLength: 4096 },
+    reason: { required: false, type: 'string', maxLength: 300 },
   }),
   (req, res, next) => authController.deleteAccount(req, res, next)
 );

@@ -52,6 +52,9 @@ const env = {
   youtube: {
     apiKey: process.env.YOUTUBE_API_KEY || '',
   },
+  googleOAuth: {
+    clientId: process.env.GOOGLE_CLIENT_ID || '',
+  },
   elevenlabs: {
     apiKey: process.env.ELEVENLABS_API_KEY || '',
     voiceId: process.env.ELEVENLABS_VOICE_ID || '3mmJ2Z5SLZ9OkeZZcv5p',

@@ -105,6 +105,15 @@ const loginEmailLimiter = registry.createLimiter({
   keyFn: (req) => String(req.body?.email || '').trim().toLowerCase()
 });
 
+// Límite por cuenta en recuperación de contraseña para evitar abuso/spam y proteger la cuota de Brevo
+const forgotPasswordEmailLimiter = registry.createLimiter({
+  name: 'forgot-password-email',
+  maxRequests: 3,
+  windowMs: 15 * 60 * 1000,
+  message: 'Ya enviamos varias solicitudes de recuperación para este correo. Intenta nuevamente en 15 minutos.',
+  keyFn: (req) => String(req.body?.email || '').trim().toLowerCase()
+});
+
 const voteLimiter = registry.createLimiter({
   name: 'voting',
   maxRequests: 60,
@@ -122,6 +131,7 @@ rateLimiter.globalLimiter = globalLimiter;
 rateLimiter.authLimiter = authLimiter;
 rateLimiter.aiLimiter = aiLimiter;
 rateLimiter.loginEmailLimiter = loginEmailLimiter;
+rateLimiter.forgotPasswordEmailLimiter = forgotPasswordEmailLimiter;
 rateLimiter.voteLimiter = voteLimiter;
 
 module.exports = rateLimiter;

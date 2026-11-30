@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const authController = require('./auth-controller');
-const { authLimiter, loginEmailLimiter } = require('../../shared/middlewares/rate-limiter');
+const { authLimiter, loginEmailLimiter, forgotPasswordEmailLimiter } = require('../../shared/middlewares/rate-limiter');
 const { requireAuth } = require('../../shared/middlewares/auth-role-guard');
 const { validateBody } = require('../../middlewares/input-validator');
 
@@ -33,6 +33,7 @@ router.post(
 router.post(
   '/forgot-password',
   authLimiter,
+  forgotPasswordEmailLimiter,
   validateBody({
     email: { required: true, type: 'string', pattern: EMAIL_RE, patternMessage: 'Debes proporcionar un correo electrónico válido.' }
   }),
@@ -56,6 +57,24 @@ router.post(
     password: { required: true, type: 'string', minLength: 1 }
   }),
   (req, res, next) => authController.deleteAccount(req, res, next)
+);
+router.get('/google/config', (req, res) => {
+  const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+  return res.json({
+    ok: true,
+    data: {
+      enabled: Boolean(clientId),
+      client_id: clientId || null,
+    },
+  });
+});
+router.post(
+  '/google',
+  authLimiter,
+  validateBody({
+    credential: { required: true, type: 'string', minLength: 20 }
+  }),
+  (req, res, next) => authController.googleLogin(req, res, next)
 );
 router.post('/refresh', authLimiter, (req, res, next) => authController.refresh(req, res, next));
 router.post('/logout', (req, res, next) => authController.logout(req, res, next));

@@ -19,16 +19,19 @@ const { requireAuth, requireAdmin } = require('../middlewares/auth-role-guard');
 const rateLimiter = require('../middlewares/rate-limiter');
 const envConfig = require('../config/env-config');
 
-// /metrics es público en desarrollo (Prometheus local) pero exige administrador en producción
+// /metrics y /docs son públicos en desarrollo, pero exigen administrador en producción (salvo ENABLE_API_DOCS=true)
 const requireAdminInProd = (req, res, next) => (envConfig.isProd ? requireAdmin(req, res, next) : next());
+const requireAuthInProd = (req, res, next) => (envConfig.isProd ? requireAuth(req, res, next) : next());
+const requireDocsAccess = (req, res, next) =>
+  envConfig.isProd && process.env.ENABLE_API_DOCS !== 'true' ? requireAdmin(req, res, next) : next();
 
 // 1. Documentación Interactiva OpenAPI / Swagger UI
-router.get('/docs/openapi.json', (req, res) => {
+router.get('/docs/openapi.json', requireDocsAccess, (req, res) => {
   res.setHeader('Content-Type', 'application/json');
   return res.json(openApiSpec);
 });
 
-router.get('/docs', (req, res) => {
+router.get('/docs', requireDocsAccess, (req, res) => {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   return res.send(renderSwaggerUiHtml('/api/docs/openapi.json'));
 });
@@ -585,7 +588,7 @@ router.get('/notifications/vapid-public-key', (req, res) => {
   return success(res, { public_key: multichannelService.getVapidPublicKey() });
 });
 
-router.post('/notifications/subscribe', async (req, res, next) => {
+router.post('/notifications/subscribe', requireAuthInProd, async (req, res, next) => {
   try {
     const { user_id, endpoint, keys } = req.body || {};
     const sub = await multichannelService.subscribePush({
@@ -643,7 +646,7 @@ router.get('/notifications/outbox/status', requireAdmin, async (req, res, next) 
 // ============================================================================
 const cryptoQrService = require('../security/crypto-qr-service');
 
-router.post('/security/qr/generate', async (req, res, next) => {
+router.post('/security/qr/generate', requireAuthInProd, async (req, res, next) => {
   try {
     const { type, ref_id, ttl_seconds, metadata } = req.body || {};
     if (!ref_id) {
@@ -669,7 +672,7 @@ router.get('/security/qr/inspect/:token', (req, res) => {
   return success(res, inspection);
 });
 
-router.post('/security/qr/redeem', async (req, res, next) => {
+router.post('/security/qr/redeem', requireAuthInProd, async (req, res, next) => {
   try {
     const { token, redeemed_by } = req.body || {};
     if (!token) {

@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { CarnetDigital } from '../components/CarnetDigital';
 import { SelectorFotoMascota } from '../components/SelectorFotoMascota';
 import { ModalRecuperarClave } from '../components/ModalRecuperarClave';
+import { BotonGoogleAcceso } from '../components/BotonGoogleAcceso';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { PageWrapper } from '../components/PageWrapper';
@@ -51,7 +52,7 @@ export function Acceso() {
   const location = useLocation();
   const rutaDestino = location.state?.from || null;
   const moduloSolicitadoRaw = location.state?.modulo || null;
-  const { loginConBackend, registrarConBackend, mascota } = useSesion();
+  const { loginConBackend, loginConGoogle, registrarConBackend, mascota } = useSesion();
   const telemetria = useTelemetria();
   const { esClaro, esMorado } = useTema();
   const { t } = useIdioma();
@@ -292,6 +293,24 @@ export function Acceso() {
     }
   };
 
+  const handleGoogleCredential = React.useCallback(async (credential) => {
+    setErrorBackend('');
+    setExitoMensaje('');
+    setCargando(true);
+    try {
+      const data = await loginConGoogle({ credential });
+      const rol = data?.user?.role || 'client';
+      setExitoMensaje(rol === 'admin' ? t('accesoExt.okAdmin') : t('accesoExt.okUser'));
+      setTimeout(() => {
+        setCargando(false);
+        redirigirSegunRol(rol);
+      }, 350);
+    } catch (err) {
+      setCargando(false);
+      setErrorBackend(err?.message || 'No se pudo iniciar sesión con Google.');
+    }
+  }, [loginConGoogle, t]);
+
   const mascotaPreview =
     modo === 'registro'
       ? {
@@ -414,6 +433,17 @@ export function Acceso() {
                 <span>{t('acceso.tabRegistro')}</span>
               </button>
             </div>
+
+            {/* Botón oficial Continuar con Google */}
+            {modo !== 'recuperar' && (
+              <BotonGoogleAcceso
+                onCredential={handleGoogleCredential}
+                onError={(msg) => setErrorBackend(msg)}
+                esClaro={esClaro}
+                esMorado={esMorado}
+                disabled={cargando}
+              />
+            )}
 
             {/* Acceso Rápido de Usuario Demo (solo usuarios normales, nunca admin) */}
             {modo === 'login' && (

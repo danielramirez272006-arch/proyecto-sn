@@ -679,10 +679,11 @@ export function TerrazasPage() {
                       <button
                         type="button"
                         onClick={() => alternarComparar(terraza.id)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${compararIds.includes(terraza.id)
-                          ? 'bg-[#55152D] text-white border-[#F27B91]'
-                          : 'bg-[#162032] text-[#94A3B8] hover:text-white border-white/10'
-                          }`}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                          compararIds.includes(terraza.id)
+                            ? 'bg-[#55152D] text-white border-[#F27B91]'
+                            : 'bg-[#162032] text-[#94A3B8] hover:text-white border-white/10'
+                        }`}
                       >
                         <Layers className="w-3.5 h-3.5 text-[#F27B91]" />
                         <span>{compararIds.includes(terraza.id) ? 'Comparando ✓' : 'Comparar'}</span>

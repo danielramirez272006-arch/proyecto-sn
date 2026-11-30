@@ -345,10 +345,19 @@ class AuthService {
       const petRows = await query('SELECT * FROM user_pets WHERE user_id = ? ORDER BY created_at ASC', [userId]).catch(() => []);
       const vault = vaultRows?.[0] || null;
       const primaryPet = petRows?.[0] || null;
+      let prefs = {};
+      if (vault?.preferences_json) {
+        try {
+          prefs = typeof vault.preferences_json === 'string'
+            ? JSON.parse(vault.preferences_json)
+            : (vault.preferences_json || {});
+        } catch {}
+      }
 
       return {
         phone: vault?.phone || null,
         zone: vault?.zone || 'San José, Costa Rica',
+        picture: prefs.google_picture || null,
         hasPet: vault ? Boolean(vault.has_pet) : Boolean(primaryPet),
         pets: petRows || [],
         pet: primaryPet
@@ -453,6 +462,273 @@ class AuthService {
         permissions: getPermissionsForRole(user.role),
         ...profileDetails
       }
+    };
+  }
+
+  _isSafeGooglePictureUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return false;
+    try {
+      const parsed = new URL(rawUrl.trim());
+      return parsed.protocol === 'https:' && parsed.hostname.toLowerCase().endsWith('.googleusercontent.com');
+    } catch {
+      return false;
+    }
+  }
+
+  async _getGoogleJwks({ fetchImpl = fetch, forceRefresh = false } = {}) {
+    const now = Date.now();
+    if (!forceRefresh && this._googleJwksCache && now - this._googleJwksCacheTs < 60 * 60 * 1000) {
+      return this._googleJwksCache;
+    }
+    const resp = await fetchImpl('https://www.googleapis.com/oauth2/v3/certs', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!resp.ok) throw new Error('GOOGLE_JWKS_UNAVAILABLE');
+    const data = await resp.json();
+    if (!Array.isArray(data?.keys) || data.keys.length === 0) {
+      throw new Error('GOOGLE_JWKS_INVALID');
+    }
+    this._googleJwksCache = data.keys;
+    this._googleJwksCacheTs = now;
+    return this._googleJwksCache;
+  }
+
+  _consumeGoogleTokenOnce(token, expSec) {
+    if (!this._consumedGoogleTokens) this._consumedGoogleTokens = new Map();
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (this._consumedGoogleTokens.size > 500) {
+      for (const [k, exp] of this._consumedGoogleTokens.entries()) {
+        if (exp < nowSec) this._consumedGoogleTokens.delete(k);
+      }
+    }
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const prevExp = this._consumedGoogleTokens.get(tokenHash);
+    if (prevExp && prevExp >= nowSec) {
+      throw new Error('INVALID_GOOGLE_TOKEN');
+    }
+    this._consumedGoogleTokens.set(tokenHash, expSec > nowSec ? expSec : nowSec + 3600);
+  }
+
+  /**
+   * Verifica un Google Identity Services ID Token localmente con llaves públicas JWKS (RS256)
+   * + protección anti-replay, con respaldo automático a tokeninfo si es necesario.
+   */
+  async verifyGoogleIdToken(credential, { fetchImpl = fetch } = {}) {
+    const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    if (!clientId) {
+      const err = new Error('GOOGLE_OAUTH_NOT_CONFIGURED');
+      err.status = 503;
+      throw err;
+    }
+
+    const token = String(credential || '').trim();
+    if (!token || token.length < 20) {
+      throw new Error('INVALID_GOOGLE_TOKEN');
+    }
+
+    let payload = null;
+    const parts = token.split('.');
+
+    // 1. Verificación criptográfica local RS256 con Google JWKS (recomendada para producción, <1 ms cacheada)
+    if (parts.length === 3) {
+      try {
+        const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+        if (header?.alg !== 'RS256' || !header?.kid) {
+          throw new Error('INVALID_GOOGLE_TOKEN');
+        }
+        let keys = await this._getGoogleJwks({ fetchImpl });
+        let jwk = keys.find((k) => k.kid === header.kid);
+        if (!jwk) {
+          keys = await this._getGoogleJwks({ fetchImpl, forceRefresh: true });
+          jwk = keys.find((k) => k.kid === header.kid);
+        }
+        if (jwk) {
+          const publicKey = crypto.createPublicKey({ key: jwk, format: 'jwk' });
+          const signingInput = Buffer.from(`${parts[0]}.${parts[1]}`, 'utf8');
+          const signatureBuf = Buffer.from(parts[2], 'base64url');
+          const validSig = crypto.verify('RSA-SHA256', signingInput, publicKey, signatureBuf);
+          if (!validSig) {
+            throw new Error('INVALID_GOOGLE_TOKEN');
+          }
+          payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+        }
+      } catch (jwksErr) {
+        if (jwksErr.message === 'INVALID_GOOGLE_TOKEN') throw jwksErr;
+        // Fallback controlado a tokeninfo si JWKS no aplica (ej. pruebas con fetch mock de tokeninfo)
+        payload = null;
+      }
+    }
+
+    // 2. Respaldo oficial contra tokeninfo si no se verificó por JWKS
+    if (!payload) {
+      let resp;
+      try {
+        resp = await fetchImpl(
+          `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(token)}`,
+          { method: 'GET', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) }
+        );
+      } catch {
+        throw new Error('GOOGLE_VERIFY_UNAVAILABLE');
+      }
+
+      if (!resp.ok) {
+        throw new Error('INVALID_GOOGLE_TOKEN');
+      }
+
+      payload = await resp.json().catch(() => null);
+      if (!payload || typeof payload !== 'object') {
+        throw new Error('INVALID_GOOGLE_TOKEN');
+      }
+    }
+
+    const validIssuers = new Set(['https://accounts.google.com', 'accounts.google.com']);
+    const isVerified = payload.email_verified === true || payload.email_verified === 'true';
+    const expSec = Number(payload.exp || 0);
+    const nbfSec = Number(payload.nbf || 0);
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    if (
+      payload.aud !== clientId ||
+      !validIssuers.has(String(payload.iss || '')) ||
+      !isVerified ||
+      !payload.email ||
+      (expSec > 0 && expSec < nowSec) ||
+      (nbfSec > 0 && nbfSec > nowSec + 60)
+    ) {
+      throw new Error('INVALID_GOOGLE_TOKEN');
+    }
+
+    // Protección Anti-Replay: cada ID Token de Google solo puede canjearse una vez
+    this._consumeGoogleTokenOnce(token, expSec);
+
+    return {
+      sub: String(payload.sub || ''),
+      email: String(payload.email).trim().toLowerCase(),
+      name: String(payload.name || payload.given_name || String(payload.email).split('@')[0]).trim(),
+      picture: this._isSafeGooglePictureUrl(payload.picture) ? payload.picture.trim() : null,
+    };
+  }
+
+  async _saveGooglePictureToVault(userId, pictureUrl) {
+    if (!this._isSafeGooglePictureUrl(pictureUrl)) return;
+    try {
+      await this._ensurePetPhotoColumn();
+      const rows = await query('SELECT preferences_json FROM user_vaults WHERE user_id = ?', [userId]).catch(() => []);
+      if (!rows || rows.length === 0) return;
+      let prefs = {};
+      try {
+        prefs = typeof rows[0].preferences_json === 'string'
+          ? JSON.parse(rows[0].preferences_json)
+          : (rows[0].preferences_json || {});
+      } catch {}
+      if (prefs.google_picture === pictureUrl) return;
+      prefs.google_picture = pictureUrl;
+      await execute(
+        'UPDATE user_vaults SET preferences_json = ? WHERE user_id = ?',
+        [JSON.stringify(prefs), userId]
+      ).catch(() => {});
+    } catch (_) {}
+  }
+
+  /**
+   * Inicia sesión o crea cuenta cliente con Google Identity Services (nunca eleva a admin).
+   */
+  async loginWithGoogle({ credential, termsVersion = '2026-11-v2', fetchImpl = fetch } = {}, req = null) {
+    const gUser = await this.verifyGoogleIdToken(credential, { fetchImpl });
+    const rows = await query('SELECT * FROM users WHERE LOWER(email) = ?', [gUser.email]);
+
+    let user;
+    let isNewUser = false;
+
+    if (rows && rows.length > 0) {
+      user = rows[0];
+    } else {
+      isNewUser = true;
+      const id = `usr_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+      const randomSecret = crypto.randomBytes(32).toString('hex');
+      const passwordHash = this.hashPassword(randomSecret);
+
+      await execute(
+        `INSERT INTO users (id, name, email, password_hash, role)
+         VALUES (?, ?, ?, ?, 'client')`,
+        [id, gUser.name, gUser.email, passwordHash]
+      );
+      await execute(
+        `INSERT INTO user_roles (user_id, role_id) VALUES (?, 'role_client')`,
+        [id]
+      ).catch(() => {});
+
+      const consentId = `cns_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+      await execute(
+        `INSERT INTO user_consents
+         (id, user_id, terms_version, privacy_accepted, cookies_preferences_json, ip_address, user_agent)
+         VALUES (?, ?, ?, TRUE, NULL, ?, ?)`,
+        [consentId, id, termsVersion, req?.socket?.remoteAddress || null, req?.headers?.['user-agent'] || null]
+      ).catch(() => {});
+
+      await this._saveInitialUserVaultAndPet(id, {
+        phone: null,
+        zone: 'San José, Costa Rica',
+        hasPet: false,
+        pet: null,
+      }).catch(() => {});
+
+      user = { id, name: gUser.name, email: gUser.email, role: 'client' };
+    }
+
+    if (gUser.picture) {
+      await this._saveGooglePictureToVault(user.id, gUser.picture);
+    }
+
+    const tokenPayload = {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      name: user.name,
+    };
+
+    const token = generateToken(tokenPayload, '2h');
+    const refreshToken = generateRefreshToken(tokenPayload, '30d');
+    await this._saveRefreshToken(user.id, refreshToken);
+
+    await auditService.record({
+      userId: user.id,
+      action: isNewUser ? 'USER_REGISTER_GOOGLE' : 'USER_LOGIN_GOOGLE',
+      resource: 'users',
+      resourceId: user.id,
+      details: { email: user.email, role: user.role, provider: 'google' },
+      req,
+    }).catch(() => {});
+
+    if (isNewUser) {
+      emailClient.sendMail({
+        to: user.email,
+        toName: user.name,
+        subject: '¡Bienvenido a Synodos Pet OS!',
+        text: `¡Pura vida, ${user.name}! Tu cuenta en Synodos Pet OS con Google ya está activa.`,
+        idempotencyKey: `welcome_google_${user.id}`,
+        tags: ['auth', 'welcome', 'google'],
+      }).catch(() => {});
+    }
+
+    const profileDetails = await this._loadUserProfileDetails(user.id);
+    return {
+      token,
+      refresh_token: refreshToken,
+      expires_in: 7200,
+      is_new_user: isNewUser,
+      auth_provider: 'google',
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        picture: gUser.picture,
+        permissions: getPermissionsForRole(user.role),
+        ...profileDetails,
+      },
     };
   }
 
@@ -672,10 +948,25 @@ class AuthService {
     }
 
     const user = rows[0];
-    const rawToken = crypto.randomBytes(24).toString('hex');
+    // Código seguro de 8 caracteres sensibles a mayúsculas/minúsculas (sin 0/O/1/I/l) en formato estricto XXXX-XXXX (~111 billones de combinaciones)
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    let rawChars = '';
+    for (let i = 0; i < 8; i += 1) {
+      rawChars += alphabet[crypto.randomInt(0, alphabet.length)];
+    }
+    const rawToken = `${rawChars.slice(0, 4)}-${rawChars.slice(4)}`;
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
     const tokenId = `prt_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+
+    // Invalidar cualquier código previo activo de este usuario para que solo exista 1 código vigente a la vez
+    await execute(
+      `UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL`,
+      [user.id]
+    ).catch(() => {});
+    if (this._resetFailCounts) {
+      this._resetFailCounts.delete(user.id);
+    }
 
     await execute(
       `INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at)
@@ -776,7 +1067,8 @@ class AuthService {
       throw new Error('INVALID_RESET_TOKEN');
     }
     const user = userRows[0];
-    const tokenHash = crypto.createHash('sha256').update(String(token || '').trim()).digest('hex');
+    const cleanToken = String(token || '').trim();
+    const tokenHash = crypto.createHash('sha256').update(cleanToken).digest('hex');
     const nowSql = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
     const tokenRows = await query(
@@ -787,7 +1079,21 @@ class AuthService {
     );
 
     if (!tokenRows || tokenRows.length === 0) {
+      if (!this._resetFailCounts) this._resetFailCounts = new Map();
+      const fails = (this._resetFailCounts.get(user.id) || 0) + 1;
+      this._resetFailCounts.set(user.id, fails);
+      // Tras 5 intentos fallidos, quemar todos los códigos activos del usuario para frenar fuerza bruta
+      if (fails >= 5) {
+        await execute(
+          `UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL`,
+          [user.id]
+        ).catch(() => {});
+        this._resetFailCounts.delete(user.id);
+      }
       throw new Error('INVALID_RESET_TOKEN');
+    }
+    if (this._resetFailCounts) {
+      this._resetFailCounts.delete(user.id);
     }
 
     const record = tokenRows[0];

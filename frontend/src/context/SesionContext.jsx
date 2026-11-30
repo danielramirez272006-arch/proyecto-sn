@@ -200,6 +200,22 @@ export function SesionProvider({ children }) {
     }
   }, [aplicarUsuarioBackend]);
 
+  const loginConGoogle = useCallback(async ({ credential }) => {
+    setCargandoAuth(true);
+    setErrorAuth(null);
+    try {
+      const data = await authService.loginWithGoogle({ credential });
+      aplicarUsuarioBackend(data?.user);
+      return data;
+    } catch (err) {
+      const msg = err?.message || 'No se pudo iniciar sesión con Google.';
+      setErrorAuth(msg);
+      throw err;
+    } finally {
+      setCargandoAuth(false);
+    }
+  }, [aplicarUsuarioBackend]);
+
   const registrarConBackend = useCallback(async ({
     name,
     email,
@@ -378,6 +394,7 @@ export function SesionProvider({ children }) {
     errorAuth,
     cerrarSesion,
     loginConBackend,
+    loginConGoogle,
     registrarConBackend,
     cargarBovedaBackend,
     guardarBovedaBackend,
@@ -390,6 +407,7 @@ export function SesionProvider({ children }) {
     errorAuth,
     cerrarSesion,
     loginConBackend,
+    loginConGoogle,
     registrarConBackend,
     cargarBovedaBackend,
     guardarBovedaBackend,

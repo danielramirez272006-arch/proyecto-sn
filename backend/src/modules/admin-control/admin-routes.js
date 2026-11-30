@@ -3,6 +3,7 @@ const router = express.Router();
 const adminController = require('./admin-controller');
 const placeCorrectionReviewController = require('./place-correction-review-controller');
 const { requireAdmin } = require('../../shared/middlewares/auth-role-guard');
+const { aiLimiter } = require('../../shared/middlewares/rate-limiter');
 
 // Proteger todas las rutas de administración
 router.use(requireAdmin);
@@ -35,9 +36,11 @@ router.post('/agents/:jobName/run', (req, res, next) => adminController.runAgent
 // Catálogo «Videos para cuidar a tu mascota»
 router.use('/pet-videos', require('../vet-hub').petCareVideosAdminRoutes);
 
-// Telemetría del copiloto IA, auditoría y consultas directas con DeepSeek
+// Telemetría del copiloto IA, auditoría y consultas/acciones supervisadas con DeepSeek
 router.get('/telemetry', (req, res) => adminController.getCopilotTelemetry(req, res));
-router.post('/ai/query', (req, res, next) => adminController.runAdminAiQuery(req, res, next));
+router.get('/ai/context', (req, res, next) => adminController.getAdminAiContext(req, res, next));
+router.post('/ai/query', aiLimiter, (req, res, next) => adminController.runAdminAiQuery(req, res, next));
+router.post('/ai/execute-action', aiLimiter, (req, res, next) => adminController.executeAdminAiAction(req, res, next));
 router.get('/audit-logs', (req, res, next) => adminController.getAuditLogs(req, res, next));
 
 // Gestión administrativa de usuarios y roles

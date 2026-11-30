@@ -22,7 +22,7 @@ Servidor API RESTful en **Node.js (>=20) + Express** para **Synodos Pet OS (Cost
 | :--- | :--- |
 | `npm --prefix backend run dev` | Inicia el servidor Express con recarga automática (`http://localhost:4000`). |
 | `npm --prefix backend start` | Inicia el servidor en modo producción (usado por `render.yaml`). |
-| `npm --prefix backend test` | Ejecuta las **156 pruebas automatizadas** (`node --test test/**/*.test.js`). |
+| `npm --prefix backend test` | Ejecuta las **166 pruebas automatizadas** (`node --test test/**/*.test.js`). |
 | `npm --prefix backend run db:supabase:check` | Verifica conexión en vivo a Supabase PostgreSQL (`app_private`) y Storage. |
 | `npm --prefix backend run db:supabase:migrate` | Aplica el esquema base y políticas RLS desde `backend/supabase/schema/`. |
 | `npm --prefix backend run db:supabase:seed` | Siembra datos iniciales desde `backend/supabase/schema/supabase-datos-demo.sql`. |
@@ -43,8 +43,8 @@ backend/
 │   ├── server.js                                        # Arranque HTTP (0.0.0.0) y validación estricta de JWT_SECRET en prod
 │   ├── autonomous-agents/                               # Agentes autónomos y reglas estrictas de AutoTaggerAI
 │   ├── modules/
-│   │   ├── auth/                                        # Registro, login (v2p$ pepper+bcrypt 12), Brevo reset/welcome, Ley 8968
-│   │   ├── admin-control/                               # Políticas pet-friendly, detector de indicios y bandeja review-queue
+│   │   ├── auth/                                        # Registro, login (v2p$), Google Sign-In RS256/JWKS, set-password, Brevo HTML/V2, Ley 8968
+│   │   ├── admin-control/                               # Copiloto DeepSeek Human-in-the-Loop, políticas pet, detector de indicios y review-queue
 │   │   ├── places/                                      # Catálogo DB-first con caché TTL/ETag, compatibilidad y pipeline de fotos
 │   │   ├── rag/                                         # Motor RAG híbrido (rag_documents + locales reales + importador Drive)
 │   │   ├── voice-ai-concierge/                          # Copiloto Argos enriquecido con RAG y telemetría GAM
@@ -57,5 +57,19 @@ backend/
 │   ├── functions/pet-policy-review-batch/index.ts       # Edge Function diaria invocada por Supabase Cron
 │   ├── migrations/20261127_pet_policy_review_cron.sql   # Configuración de pg_cron, pg_net y RPCs exclusivas service_role
 │   └── schema/                                          # Esquema MVP (app_private + RLS) y datos iniciales
-└── test/                                                # 156 pruebas automatizadas (0 fallos)
+└── test/                                                # 166 pruebas automatizadas (0 fallos)
+
+---
+
+## Endpoints Recientes de Autenticación, Brevo y Copiloto Admin IA
+
+| Endpoint | Método | Acceso | Descripción |
+| :--- | :--- | :--- | :--- |
+| `/api/auth/google/config` | `GET` | Público | Indica si Google Sign-In está habilitado y expone `client_id` público. |
+| `/api/auth/google` | `POST` | Público | Autenticación con Google ID Token (`RS256` JWKS local + fallback `tokeninfo`, anti-replay, bienvenida Brevo). |
+| `/api/auth/set-password` | `POST` | `requireAuth` | Permite a cuentas Google crear contraseña en 1 paso (o actualizar clave existente) con alerta por Brevo. |
+| `/api/auth/delete-account` | `POST` | `requireAuth` | Baja Ley N.º 8968 con `password`, `confirmEmail` (cuentas Google) o `google_credential` + comprobante Brevo. |
+| `/api/admin/ai/context` | `GET` | `requireAdmin` | Snapshot operativo en vivo de Supabase y catálogo de acciones permitidas para DeepSeek Admin. |
+| `/api/admin/ai/query` | `POST` | `requireAdmin` + `aiLimiter` | Consulta a DeepSeek Cloud con `<operational_data>` anti-prompt-injection y propuestas filtradas. |
+| `/api/admin/ai/execute-action` | `POST` | `requireAdmin` + `aiLimiter` | Ejecuta 1 de 6 acciones seguras solo con `confirmed: true` y auditoría en `audit_trail`. |
 ```

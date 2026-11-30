@@ -58,10 +58,12 @@ Fuentes: [`api-router.js`](../../backend/src/shared/routing/api-router.js), [`ad
 | Recurso / Endpoint API | Middleware aplicado | `guest` / Anónimo | `client` / `business_owner` / `merchant` / `organizer` | `admin` |
 | :--- | :--- | :---: | :---: | :---: |
 | Catálogo público, mapa, clima, i18n, accesibilidad, videos aprobados, SOS | Sin bloqueo de rol | ✅ | ✅ | ✅ |
-| `POST /api/auth/login`, `/register`, `/forgot-password`, `/reset-password`, `/guest-session`, `GET /me` | Rate limiter (`authLimiter`, `loginEmailLimiter`) | ✅ | ✅ | ✅ |
+| `POST /api/auth/login`, `/register`, `/google`, `GET /google/config`, `/forgot-password`, `/reset-password`, `/guest-session`, `GET /me` | Rate limiter (`authLimiter`, `loginEmailLimiter`, `forgotPasswordEmailLimiter`) | ✅ | ✅ | ✅ |
+| `POST /api/auth/set-password` (agregar/cambiar contraseña desde perfil Google o local) | `requireAuth` + `authLimiter` | ❌ (`401`) | ✅ | ✅ |
 | `GET /api/client/overview`, rutas `/api/social/plans*` | `authenticateOptional` | ✅ (limitado) | ✅ | ✅ |
 | `GET / POST /api/client/vault` (Bóveda personal y perfil de mascota) | `requireAuth` | ❌ (`401`) | ✅ | ✅ |
-| `POST /api/auth/delete-account` y `DELETE /api/client/account` (Ley N.º 8968 CR) | `requireAuth` + confirmación de contraseña | ❌ (`401`) | ✅ | ✅ |
+| `POST /api/auth/delete-account` y `DELETE /api/client/account` (Ley N.º 8968 CR) | `requireAuth` + `password`, `confirmEmail` (Google) o `google_credential` | ❌ (`401`) | ✅ | ✅ |
+| `GET /api/admin/ai/context`, `POST /api/admin/ai/query`, `POST /api/admin/ai/execute-action` (DeepSeek Admin `Human-in-the-Loop`) | `requireAdmin` + `aiLimiter` + `confirmed: true` | ❌ (`401`) | ❌ (`403`) | ✅ |
 | `GET/POST/PUT/PATCH/DELETE /api/admin/*` (usuarios, roles, lugares, políticas pet, eventos, auditoría, telemetría) | `requireAdmin` (`requireRole(['admin'])`) | ❌ (`401`) | ❌ (`403`) | ✅ |
 | `/api/admin/pet-videos/*` (buscar YouTube, registrar, analizar, editar, aprobar, retirar) | `requireAdmin` | ❌ (`401`) | ❌ (`403`) | ✅ |
 | `/api/admin/places/photos/*` y `/api/admin/places/multisource/*` (moderación y reconciliación en Storage) | `requireAdmin` | ❌ (`401`) | ❌ (`403`) | ✅ |

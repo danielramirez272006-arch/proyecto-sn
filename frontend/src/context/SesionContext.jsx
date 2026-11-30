@@ -15,6 +15,8 @@ const SESION_DEFECTO = {
     telefono: '',
     ubicacion: 'San José, Costa Rica',
     tieneMascota: false,
+    authProvider: 'local',
+    hasPassword: true,
     avatar: { tipo: 'auto', url: null, semilla: '' }
   },
   mascota: {
@@ -132,24 +134,45 @@ export function SesionProvider({ children }) {
     }
   }, [sesion]);
 
-  const aplicarUsuarioBackend = useCallback((user) => {
+  const aplicarUsuarioBackend = useCallback((user, extra = {}) => {
     if (!user) return;
     setSesion((prev) => {
       const tieneMascota = user.hasPet !== undefined
         ? Boolean(user.hasPet)
         : Boolean(user.pet && (user.pet.nombre || user.pet.name));
 
+      const authProvider =
+        extra.authProvider ||
+        user.authProvider ||
+        user.auth_provider ||
+        (user.picture ? 'google' : prev.usuario.authProvider || 'local');
+
+      const hasPassword =
+        user.hasPassword !== undefined
+          ? Boolean(user.hasPassword)
+          : user.has_password !== undefined
+          ? Boolean(user.has_password)
+          : authProvider === 'google'
+          ? false
+          : prev.usuario.hasPassword ?? true;
+
       return {
         ...prev,
         isLoggedIn: true,
         usuario: {
+          ...prev.usuario,
           id: user.id,
           nombre: user.name || user.nombre || 'Usuario GoToX',
           correo: user.email || user.correo || '',
           role: user.role || 'client',
           telefono: user.phone || user.telefono || '',
           ubicacion: user.zone || user.ubicacion || 'San José, Costa Rica',
-          tieneMascota
+          tieneMascota,
+          authProvider,
+          hasPassword,
+          avatar: user.picture && (!prev.usuario?.avatar?.url)
+            ? { tipo: 'custom', url: user.picture, semilla: user.name || '' }
+            : prev.usuario.avatar
         },
         mascota: construirMascotaParaUsuario(user.pet, user)
       };
@@ -205,7 +228,7 @@ export function SesionProvider({ children }) {
     setErrorAuth(null);
     try {
       const data = await authService.loginWithGoogle({ credential });
-      aplicarUsuarioBackend(data?.user);
+      aplicarUsuarioBackend(data?.user, { authProvider: 'google' });
       return data;
     } catch (err) {
       const msg = err?.message || 'No se pudo iniciar sesión con Google.';
@@ -262,28 +285,44 @@ export function SesionProvider({ children }) {
 
     const vault = await api.get('/client/vault');
     if (vault) {
-      setSesion((prev) => ({
-        ...prev,
-        usuario: {
-          ...prev.usuario,
-          id: vault.user?.id || prev.usuario.id,
-          nombre: vault.user?.name || prev.usuario.nombre,
-          correo: vault.user?.email || prev.usuario.correo,
-          role: vault.user?.role || prev.usuario.role,
-          telefono: vault.user?.phone ?? prev.usuario.telefono,
-          ubicacion: vault.user?.zone ?? prev.usuario.ubicacion,
-          tieneMascota: vault.has_pet !== undefined ? Boolean(vault.has_pet) : prev.usuario.tieneMascota,
-          avatar: vault.preferences?.avatarUsuario || prev.usuario.avatar || { tipo: 'auto', url: null, semilla: '' }
-        },
-        mascota: vault.pet
-          ? construirMascotaParaUsuario(vault.pet, vault.user || prev.usuario)
-          : prev.mascota,
-        boveda: {
-          budget_level: vault.budget_level || prev.boveda.budget_level,
-          interests: Array.isArray(vault.interests) ? vault.interests : prev.boveda.interests,
-          preferences: vault.preferences ? { ...prev.boveda.preferences, ...vault.preferences } : prev.boveda.preferences
-        }
-      }));
+      setSesion((prev) => {
+        const isGoogle =
+          vault.user?.authProvider === 'google' ||
+          vault.preferences?.auth_provider === 'google' ||
+          Boolean(vault.preferences?.google_picture) ||
+          prev.usuario.authProvider === 'google';
+        const hasPassword =
+          vault.user?.hasPassword !== undefined
+            ? Boolean(vault.user.hasPassword)
+            : vault.preferences?.has_local_password !== undefined
+            ? Boolean(vault.preferences.has_local_password)
+            : !isGoogle;
+
+        return {
+          ...prev,
+          usuario: {
+            ...prev.usuario,
+            id: vault.user?.id || prev.usuario.id,
+            nombre: vault.user?.name || prev.usuario.nombre,
+            correo: vault.user?.email || prev.usuario.correo,
+            role: vault.user?.role || prev.usuario.role,
+            telefono: vault.user?.phone ?? prev.usuario.telefono,
+            ubicacion: vault.user?.zone ?? prev.usuario.ubicacion,
+            tieneMascota: vault.has_pet !== undefined ? Boolean(vault.has_pet) : prev.usuario.tieneMascota,
+            authProvider: isGoogle ? 'google' : 'local',
+            hasPassword,
+            avatar: vault.preferences?.avatarUsuario || prev.usuario.avatar || { tipo: 'auto', url: null, semilla: '' }
+          },
+          mascota: vault.pet
+            ? construirMascotaParaUsuario(vault.pet, vault.user || prev.usuario)
+            : prev.mascota,
+          boveda: {
+            budget_level: vault.budget_level || prev.boveda.budget_level,
+            interests: Array.isArray(vault.interests) ? vault.interests : prev.boveda.interests,
+            preferences: vault.preferences ? { ...prev.boveda.preferences, ...vault.preferences } : prev.boveda.preferences
+          }
+        };
+      });
     }
     return vault;
   }, []);
@@ -381,6 +420,23 @@ export function SesionProvider({ children }) {
     }));
   }, []);
 
+  const marcarPasswordCreada = useCallback(() => {
+    setSesion((prev) => ({
+      ...prev,
+      usuario: {
+        ...prev.usuario,
+        hasPassword: true
+      },
+      boveda: {
+        ...prev.boveda,
+        preferences: {
+          ...(prev.boveda?.preferences || {}),
+          has_local_password: true
+        }
+      }
+    }));
+  }, []);
+
   const esAdmin = Boolean(sesion.isLoggedIn && sesion.usuario?.role === 'admin');
 
   const valor = useMemo(() => ({
@@ -399,7 +455,8 @@ export function SesionProvider({ children }) {
     cargarBovedaBackend,
     guardarBovedaBackend,
     actualizarMascota,
-    actualizarAjustes
+    actualizarAjustes,
+    marcarPasswordCreada
   }), [
     sesion,
     esAdmin,
@@ -412,7 +469,8 @@ export function SesionProvider({ children }) {
     cargarBovedaBackend,
     guardarBovedaBackend,
     actualizarMascota,
-    actualizarAjustes
+    actualizarAjustes,
+    marcarPasswordCreada
   ]);
 
   return (

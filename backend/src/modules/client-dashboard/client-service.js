@@ -89,7 +89,7 @@ class ClientDashboardService {
 
     try {
       await this._ensurePetPhotoColumn();
-      const userRows = await query('SELECT id, name, email, role, created_at FROM users WHERE id = ?', [userId]);
+      const userRows = await query('SELECT id, name, email, role, password_hash, created_at FROM users WHERE id = ?', [userId]);
       if (userRows && userRows.length > 0) {
         userRecord = userRows[0];
         realBadges.push('ciudadano_registrado');
@@ -195,6 +195,17 @@ class ClientDashboardService {
         ? Number(vaultRow.expenses_total_crc)
         : memCached?.expenses_total_crc ?? realExpenses;
 
+    const isGoogleOnlyHash = String(userRecord?.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:');
+    const isGoogleLinked =
+      preferences.auth_provider === 'google' ||
+      preferences.auth_provider === 'hybrid' ||
+      Boolean(preferences.google_sub) ||
+      Boolean(preferences.google_picture) ||
+      isGoogleOnlyHash;
+    const hasPassword =
+      preferences.has_local_password === true ||
+      (!isGoogleOnlyHash && preferences.has_local_password !== false);
+
     const result = {
       user_id: userId,
       user: userRecord
@@ -204,7 +215,10 @@ class ClientDashboardService {
             email: userRecord.email,
             role: userRecord.role,
             phone: vaultRow?.phone || memCached?.user?.phone || '',
-            zone: vaultRow?.zone || memCached?.user?.zone || 'San José, Costa Rica'
+            zone: vaultRow?.zone || memCached?.user?.zone || 'San José, Costa Rica',
+            authProvider: isGoogleLinked ? 'google' : 'local',
+            hasPassword,
+            has_local_password: hasPassword,
           }
         : memCached?.user || null,
       has_pet: hasPet,

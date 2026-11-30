@@ -5,7 +5,7 @@ process.env.DB_CLIENT = 'sqlite';
 process.env.SQLITE_DB_PATH = ':memory:';
 process.env.NODE_ENV = 'test';
 
-const { runMigrations, query } = require('../src/shared/config/database');
+const { runMigrations, query, execute } = require('../src/shared/config/database');
 const deepSeekClient = require('../src/shared/config/deepseek-config');
 const { generateToken } = require('../src/shared/middlewares/auth-role-guard');
 const app = require('../src/app');
@@ -49,6 +49,8 @@ async function requestApp(method, urlPath, { headers = {}, body = null } = {}) {
 
 test('Copiloto IA Admin (DeepSeek): contexto real, acciones supervisadas y auditoría', async (t) => {
   await runMigrations();
+  await execute("INSERT OR IGNORE INTO users (id, name, email, password_hash, role) VALUES ('usr_admin_test_ai', 'Admin IA Test', 'admin-ai@synodos.cr', 'test-hash', 'admin')");
+  await execute("INSERT OR IGNORE INTO users (id, name, email, password_hash, role) VALUES ('usr_client_test_ai', 'Cliente Test', 'client-ai@synodos.cr', 'test-hash', 'client')");
   const adminToken = generateToken({
     id: 'usr_admin_test_ai',
     email: 'admin-ai@synodos.cr',

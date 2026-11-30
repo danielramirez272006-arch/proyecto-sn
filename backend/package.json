@@ -14,6 +14,7 @@
     "db:supabase:check": "node src/shared/config/supabase-cli.js check",
     "db:supabase:migrate": "node src/shared/config/supabase-cli.js migrate",
     "db:supabase:seed": "node src/shared/config/supabase-cli.js seed",
+    "db:postgres:smoke": "node test/postgres-smoke.js",
     "photos:import": "node src/modules/places/photo-import-cli.js import",
     "photos:reconcile": "node src/modules/places/photo-import-cli.js reconcile",
     "photos:report": "node src/modules/places/photo-import-cli.js report",

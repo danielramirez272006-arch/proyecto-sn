@@ -5,7 +5,7 @@ process.env.NODE_ENV = 'test';
 process.env.DB_DIALECT = 'sqlite';
 
 const app = require('../src/app');
-const { runMigrations, runSeeds, query } = require('../src/shared/config/database');
+const { runMigrations, runSeeds, query, execute } = require('../src/shared/config/database');
 const { generateToken } = require('../src/shared/middlewares/auth-role-guard');
 const { validateBody } = require('../src/middlewares/input-validator');
 const { sanitizePiiForPrompt } = require('../src/services/ai-agents-hub-service');
@@ -13,6 +13,7 @@ const { sanitizePiiForPrompt } = require('../src/services/ai-agents-hub-service'
 async function conServidor(fn) {
   await runMigrations();
   await runSeeds();
+  await execute("INSERT OR IGNORE INTO users (id, name, email, password_hash, role) VALUES ('usr_cli_1', 'Cliente', 'client-rubric@test.local', 'test-hash', 'client')");
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });

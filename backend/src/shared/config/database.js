@@ -18,9 +18,14 @@ async function initDatabase() {
       try {
         const { Pool } = require('pg');
         let poolConfig;
-        const sslConfig = process.env.SUPABASE_DB_CA_CERT
-          ? { rejectUnauthorized: true, ca: process.env.SUPABASE_DB_CA_CERT.replace(/\\n/g, '\n') }
-          : { rejectUnauthorized: false };
+        const sslDisabled = ['0', 'false', 'disable', 'disabled', 'off'].includes(
+          String(process.env.PG_SSL || '').trim().toLowerCase()
+        );
+        const sslConfig = sslDisabled
+          ? false
+          : process.env.SUPABASE_DB_CA_CERT
+            ? { rejectUnauthorized: true, ca: process.env.SUPABASE_DB_CA_CERT.replace(/\\n/g, '\n') }
+            : { rejectUnauthorized: false };
         const statementTimeout = Number(process.env.PG_STATEMENT_TIMEOUT_MS) || 10000;
         const queryTimeout = Number(process.env.PG_QUERY_TIMEOUT_MS) || 12000;
 

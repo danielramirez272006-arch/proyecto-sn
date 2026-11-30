@@ -1,14 +1,15 @@
 const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const env = require('../../shared/config/env-config');
-const { query, execute } = require('../../shared/config/database');
+const { query, execute, transaction, getDialect } = require('../../shared/config/database');
 const {
   generateToken,
   generateRefreshToken,
   verifyToken,
   getPermissionsForRole,
   revokeAccessToken,
-  revokeAllUserAccessTokens
+  revokeAllUserAccessTokens,
+  isUserAccessTokenRevoked
 } = require('../../shared/middlewares/auth-role-guard');
 const auditService = require('../../shared/audit/audit-service');
 const emailClient = require('../../shared/clients/email-client');
@@ -955,43 +956,68 @@ class AuthService {
     }
 
     const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
-    const rows = await query('SELECT * FROM refresh_tokens WHERE token_hash = ?', [tokenHash]);
-
-    if (rows && rows.length > 0) {
-      if (rows[0].revoked) {
+    const lockClause = ['postgres', 'mysql'].includes(getDialect()) ? ' FOR UPDATE' : '';
+    const rotated = await transaction(async (tx) => {
+      const rows = await tx.query(
+        `SELECT id, user_id FROM refresh_tokens
+         WHERE token_hash = ? AND revoked = FALSE AND expires_at > CURRENT_TIMESTAMP${lockClause}`,
+        [tokenHash]
+      );
+      if (!rows || rows.length !== 1 || String(rows[0].user_id) !== String(decoded.id)) {
         throw new Error('INVALID_REFRESH_TOKEN');
       }
-      await execute('UPDATE refresh_tokens SET revoked = TRUE WHERE id = ?', [rows[0].id]);
-    }
 
-    const tokenPayload = {
-      id: decoded.id,
-      email: decoded.email,
-      role: decoded.role,
-      name: decoded.name,
-    };
+      const users = await tx.query(
+        `SELECT id, email, name, role, password_hash FROM users WHERE id = ?`,
+        [decoded.id]
+      );
+      const user = users?.[0];
+      if (!user || user.password_hash === 'ACCOUNT_DELETED_REVOKED') {
+        throw new Error('INVALID_REFRESH_TOKEN');
+      }
 
-    const newAccessToken = generateToken(tokenPayload, '2h');
-    const newRefreshToken = generateRefreshToken(tokenPayload, '30d');
+      const tokenPayload = {
+        id: user.id,
+        email: user.email,
+        role: user.role || 'client',
+        name: user.name,
+      };
+      const newAccessToken = generateToken(tokenPayload, '2h');
+      const newRefreshToken = generateRefreshToken(tokenPayload, '30d');
+      const newTokenId = `rt_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+      const newTokenHash = crypto.createHash('sha256').update(newRefreshToken).digest('hex');
+      const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+        .toISOString().replace('T', ' ').slice(0, 19);
 
-    await this._saveRefreshToken(decoded.id, newRefreshToken);
+      await tx.execute(
+        'UPDATE refresh_tokens SET revoked = TRUE WHERE id = ? AND revoked = FALSE',
+        [rows[0].id]
+      );
+      await tx.execute(
+        `INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, revoked, created_at)
+         VALUES (?, ?, ?, ?, FALSE, CURRENT_TIMESTAMP)`,
+        [newTokenId, user.id, newTokenHash, expiresAt]
+      );
+
+      return { tokenPayload, newAccessToken, newRefreshToken };
+    });
 
     await auditService.record({
-      userId: decoded.id,
+      userId: rotated.tokenPayload.id,
       action: 'TOKEN_REFRESHED',
       resource: 'auth',
-      resourceId: decoded.id,
+      resourceId: rotated.tokenPayload.id,
       details: { rotated: true },
       req
     });
 
     return {
-      token: newAccessToken,
-      refresh_token: newRefreshToken,
+      token: rotated.newAccessToken,
+      refresh_token: rotated.newRefreshToken,
       expires_in: 7200,
       user: {
-        ...tokenPayload,
-        permissions: getPermissionsForRole(tokenPayload.role),
+        ...rotated.tokenPayload,
+        permissions: getPermissionsForRole(rotated.tokenPayload.role),
       }
     };
   }
@@ -1072,7 +1098,7 @@ class AuthService {
       [tokenId, user.id, tokenHash, expiresAt]
     );
 
-    const outboxId = `ntf_reset_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const emailIdempotencyKey = `password_reset_${tokenId}`;
     const resetSubject = 'Recuperación de contraseña — Synodos Pet OS';
     const resetUrl = `${env.frontendUrl}/acceso?reset_token=${encodeURIComponent(rawToken)}&email=${encodeURIComponent(user.email)}`;
     const resetText = [
@@ -1101,13 +1127,7 @@ class AuthService {
       </div>
     `.trim();
 
-    await execute(
-      `INSERT INTO notification_outbox (id, recipient_email, subject, body, status)
-       VALUES (?, ?, ?, ?, 'pending')`,
-      [outboxId, user.email, resetSubject, resetText]
-    ).catch(() => {});
-
-    // Envío transaccional directo (Brevo API v3 cuando BREVO_API_KEY está configurada; modo local si aún no)
+    // Correo transaccional directo. La cola de notificaciones se reserva para los flujos demostrativos.
     const resetTemplateId = parseInt(
       process.env.BREVO_RESET_TEMPLATE_ID || String(env.email?.resetTemplateId || '0'),
       10
@@ -1125,15 +1145,9 @@ class AuthService {
           RESET_CODE: rawToken,
           RESET_URL: resetUrl,
         },
-        idempotencyKey: outboxId,
+        idempotencyKey: emailIdempotencyKey,
         tags: ['auth', 'password-reset'],
       });
-      if (mailResult && mailResult.provider === 'brevo') {
-        await execute(
-          `UPDATE notification_outbox SET status = 'sent' WHERE id = ?`,
-          [outboxId]
-        ).catch(() => {});
-      }
     } catch (mailErr) {
       console.warn('[Auth] No se pudo enviar correo de recuperación vía proveedor:', mailErr.message);
     }
@@ -1216,7 +1230,7 @@ class AuthService {
       'UPDATE refresh_tokens SET revoked = TRUE WHERE user_id = ?',
       [user.id]
     ).catch(() => {});
-    revokeAllUserAccessTokens(user.id);
+    await revokeAllUserAccessTokens(user.id);
 
     await auditService.record({
       userId: user.id,
@@ -1377,43 +1391,62 @@ class AuthService {
     const anonymizedEmail = `deleted_${user.id}@anonymized.gotox.local`;
     const retainedSummary = 'Registros inmutables de auditoría (audit_trail / audit_chain_ledger) conservados de forma anonimizada por obligación legal.';
 
-    await execute(
-      `INSERT INTO data_deletion_requests
-       (id, user_id, email, reason, status, retained_legal_summary, processed_at)
-       VALUES (?, ?, ?, ?, 'completed', ?, CURRENT_TIMESTAMP)`,
-      [reqId, user.id, originalEmail, reason, retainedSummary]
-    );
+    // Ejecutar la baja como una sola operación: cualquier error revierte los borrados y
+    // evita registrar la solicitud como completada si quedan datos personales.
+    await transaction(async (tx) => {
+      await tx.execute(
+        `INSERT INTO data_deletion_requests
+         (id, user_id, email, reason, status, retained_legal_summary, processed_at)
+         VALUES (?, ?, ?, ?, 'processing', ?, NULL)`,
+        [reqId, user.id, anonymizedEmail, reason, retainedSummary]
+      );
 
-    // Eliminar datos personales en tablas satélites y revocar sesiones
-    await execute('DELETE FROM user_pets WHERE user_id = ?', [user.id]).catch(() => {});
-    await execute('DELETE FROM user_vaults WHERE user_id = ?', [user.id]).catch(() => {});
-    await execute('DELETE FROM refresh_tokens WHERE user_id = ?', [user.id]).catch(() => {});
-    revokeAllUserAccessTokens(user.id);
-    await execute('DELETE FROM password_reset_tokens WHERE user_id = ?', [user.id]).catch(() => {});
-    await execute('DELETE FROM user_roles WHERE user_id = ?', [user.id]).catch(() => {});
-    await execute('DELETE FROM ai_chat_messages WHERE user_id = ?', [user.id]).catch(() => {});
+      await tx.execute('DELETE FROM user_pets WHERE user_id = ?', [user.id]);
+      await tx.execute('DELETE FROM user_vaults WHERE user_id = ?', [user.id]);
+      await tx.execute('DELETE FROM refresh_tokens WHERE user_id = ?', [user.id]);
+      await tx.execute('DELETE FROM password_reset_tokens WHERE user_id = ?', [user.id]);
+      await tx.execute('DELETE FROM user_roles WHERE user_id = ?', [user.id]);
+      await tx.execute('DELETE FROM ai_chat_messages WHERE user_id = ?', [user.id]);
+      await tx.execute('DELETE FROM user_mobility_logs WHERE user_id = ?', [user.id]);
+      await tx.execute('DELETE FROM push_subscriptions WHERE user_id = ?', [user.id]);
+      await tx.execute(
+        `UPDATE user_consents
+         SET cookies_preferences_json = NULL, ip_address = NULL, user_agent = NULL
+         WHERE user_id = ?`,
+        [user.id]
+      );
+      await tx.execute('UPDATE ai_interaction_logs SET invoked_by = NULL WHERE invoked_by = ?', [user.id]);
 
-    // Anonimizar fila principal de users para preservar integridad referencial de auditoría
-    await execute(
-      `UPDATE users
-       SET name = 'Usuario Eliminado (Ley 8968)',
-           email = ?,
-           password_hash = 'ACCOUNT_DELETED_REVOKED',
-           role = 'guest',
-           updated_at = CURRENT_TIMESTAMP
-       WHERE id = ?`,
-      [anonymizedEmail, user.id]
-    );
+      // Anonimizar la fila principal para preservar integridad referencial de auditoría.
+      await tx.execute(
+        `UPDATE users
+         SET name = 'Usuario Eliminado (Ley 8968)',
+             email = ?,
+             password_hash = 'ACCOUNT_DELETED_REVOKED',
+             role = 'guest',
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [anonymizedEmail, user.id]
+      );
+      const anonymizedRows = await tx.query(
+        'SELECT id FROM users WHERE id = ? AND email = ?',
+        [user.id, anonymizedEmail]
+      );
+      if (!anonymizedRows || anonymizedRows.length === 0) {
+        throw new Error('ACCOUNT_ANONYMIZATION_FAILED');
+      }
 
-    const outboxId = `ntf_del_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+      await tx.execute(
+        `UPDATE data_deletion_requests
+         SET status = 'completed', processed_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [reqId]
+      );
+    });
+    await revokeAllUserAccessTokens(user.id);
+
     const deletionSubject = 'Confirmación de eliminación de datos personales (Ley N.º 8968) — Synodos';
     const deletionText = `Tu solicitud (${reqId}) fue procesada. Tus datos personales y sesiones en Synodos Pet OS fueron eliminados/anonimizados conforme a la Ley N.º 8968 de Costa Rica.`;
-    await execute(
-      `INSERT INTO notification_outbox (id, recipient_email, subject, body, status)
-       VALUES (?, ?, ?, ?, 'pending')`,
-      [outboxId, originalEmail, deletionSubject, deletionText]
-    ).catch(() => {});
-
     const processedAtCr = new Date().toLocaleString('es-CR', { timeZone: 'America/Costa_Rica' });
     emailClient.sendMail({
       to: originalEmail,
@@ -1425,12 +1458,8 @@ class AuthService {
         requestId: reqId,
         processedAt: processedAtCr,
       }),
-      idempotencyKey: outboxId,
+      idempotencyKey: `account_deleted_${reqId}`,
       tags: ['auth', 'ley8968', 'account-deleted'],
-    }).then((mailResult) => {
-      if (mailResult && mailResult.provider === 'brevo') {
-        execute(`UPDATE notification_outbox SET status = 'sent' WHERE id = ?`, [outboxId]).catch(() => {});
-      }
     }).catch((mailErr) => {
       console.warn('[Auth] No se pudo enviar comprobante de baja Ley 8968:', mailErr.message);
     });
@@ -1447,7 +1476,7 @@ class AuthService {
     return {
       request_id: reqId,
       status: 'completed',
-      deleted_or_anonymized: ['users', 'user_pets', 'user_vaults', 'refresh_tokens', 'password_reset_tokens', 'user_roles', 'ai_chat_messages'],
+      deleted_or_anonymized: ['users', 'user_pets', 'user_vaults', 'refresh_tokens', 'password_reset_tokens', 'user_roles', 'ai_chat_messages', 'user_mobility_logs', 'push_subscriptions', 'user_consents', 'ai_interaction_logs'],
       retained_legal_summary: retainedSummary,
       processed_at: new Date().toISOString()
     };
@@ -1471,7 +1500,11 @@ class AuthService {
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const rawToken = authHeader.replace(/^Bearer\s+/, '');
       const decoded = verifyToken(rawToken);
-      if (decoded && !decoded.is_refresh) {
+      const tokenIssuedMs = Number(decoded?.issued_at_ms) || (Number(decoded?.iat) * 1000) || 0;
+      const revoked = decoded?.id
+        ? await isUserAccessTokenRevoked(decoded.id, tokenIssuedMs)
+        : false;
+      if (decoded && !decoded.is_refresh && !revoked) {
         let userRecord = {
           id: decoded.id,
           name: decoded.name,

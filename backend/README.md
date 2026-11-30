@@ -22,7 +22,7 @@ Servidor API RESTful en **Node.js (>=20) + Express** para **Synodos Pet OS (Cost
 | :--- | :--- |
 | `npm --prefix backend run dev` | Inicia el servidor Express con recarga automática (`http://localhost:4000`). |
 | `npm --prefix backend start` | Inicia el servidor en modo producción (usado por `render.yaml`). |
-| `npm --prefix backend test` | Ejecuta las **166 pruebas automatizadas** (`node --test test/**/*.test.js`). |
+| `npm --prefix backend test` | Ejecuta las **167 pruebas automatizadas** (`node --test test/**/*.test.js`). |
 | `npm --prefix backend run db:supabase:check` | Verifica conexión en vivo a Supabase PostgreSQL (`app_private`) y Storage. |
 | `npm --prefix backend run db:supabase:migrate` | Aplica el esquema base y políticas RLS desde `backend/supabase/schema/`. |
 | `npm --prefix backend run db:supabase:seed` | Siembra datos iniciales desde `backend/supabase/schema/supabase-datos-demo.sql`. |
@@ -57,7 +57,7 @@ backend/
 │   ├── functions/pet-policy-review-batch/index.ts       # Edge Function diaria invocada por Supabase Cron
 │   ├── migrations/20261127_pet_policy_review_cron.sql   # Configuración de pg_cron, pg_net y RPCs exclusivas service_role
 │   └── schema/                                          # Esquema MVP (app_private + RLS) y datos iniciales
-└── test/                                                # 166 pruebas automatizadas (0 fallos)
+└── test/                                                # 167 pruebas automatizadas (0 fallos)
 
 ---
 

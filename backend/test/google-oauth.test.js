@@ -175,4 +175,53 @@ describe('Google OAuth (Sign In With Google — ID Token)', () => {
     assert.equal(deleted.status, 'completed');
     assert.ok(deleted.request_id);
   });
+
+  it('set-password: cuenta Google agrega clave sin clave previa; luego exige currentPassword y rechaza claves débiles', async () => {
+    process.env.GOOGLE_CLIENT_ID = 'synodos-setpw.apps.googleusercontent.com';
+    const email = `google_setpw_${Date.now()}@gmail.com`;
+    const fetchOk = async () => ({
+      ok: true,
+      json: async () => ({
+        aud: 'synodos-setpw.apps.googleusercontent.com',
+        iss: 'https://accounts.google.com',
+        email,
+        email_verified: 'true',
+        name: 'Luisa Google',
+        sub: 'sub_setpw_1',
+        exp: String(Math.floor(Date.now() / 1000) + 3600),
+      }),
+    });
+
+    const created = await authService.loginWithGoogle({
+      credential: 'valid.google.jwt.token.setpw.1234567890',
+      fetchImpl: fetchOk,
+    });
+    assert.equal(created.user.has_local_password, false);
+
+    // Clave débil -> rechazada
+    await assert.rejects(
+      () => authService.setOrChangePassword(created.user.id, { newPassword: '12345678' }),
+      (err) => err.code === 'WEAK_PASSWORD'
+    );
+
+    // Primera clave sin currentPassword (cuenta solo Google)
+    const first = await authService.setOrChangePassword(created.user.id, { newPassword: 'Synodos#Pet2026x' });
+    assert.equal(first.updated, true);
+    assert.equal(first.has_local_password, true);
+
+    // Ahora ya tiene clave local: cambiar exige la actual
+    await assert.rejects(
+      () => authService.setOrChangePassword(created.user.id, { newPassword: 'OtraClave#Pet2027y', currentPassword: 'incorrecta' }),
+      /INVALID_CURRENT_PASSWORD/
+    );
+    const changed = await authService.setOrChangePassword(created.user.id, {
+      newPassword: 'OtraClave#Pet2027y',
+      currentPassword: 'Synodos#Pet2026x',
+    });
+    assert.equal(changed.updated, true);
+
+    // Login con correo y la nueva clave funciona
+    const login = await authService.login(email, 'OtraClave#Pet2027y');
+    assert.equal(login.user.id, created.user.id);
+  });
 });

@@ -738,8 +738,138 @@ module.exports = {
     "/auth/delete-account": {
       post: {
         tags: ["Autenticación y Gobernanza (Ley 8968)"],
-        summary: "Baja de cuenta y eliminación/anonimización de datos personales (JWT + contraseña)",
-        responses: { "200": { description: "Solicitud registrada en data_deletion_requests y datos eliminados" } }
+        summary: "Baja de cuenta y anonimización de datos (JWT + password, confirmEmail para cuentas Google o google_credential)",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  password: { type: "string", description: "Contraseña actual (cuentas con clave local)" },
+                  confirmEmail: { type: "string", description: "Correo de la cuenta o la palabra 'eliminar' (cuentas solo Google)" },
+                  google_credential: { type: "string", description: "ID Token fresco de Google; debe coincidir en email y google_sub" },
+                  reason: { type: "string" }
+                }
+              }
+            }
+          }
+        },
+        responses: {
+          "200": { description: "Solicitud registrada en data_deletion_requests; comprobante enviado por Brevo" },
+          "400": { description: "Falta confirmación o la cuenta Google requiere re-autenticación" },
+          "401": { description: "Verificación de identidad inválida o no coincide con la sesión" }
+        }
+      }
+    },
+    "/auth/google/config": {
+      get: {
+        tags: ["Autenticación y Gobernanza (Ley 8968)"],
+        summary: "Indica si Google Sign-In está habilitado y expone el client_id público",
+        responses: { "200": { description: "{ enabled, client_id }" } }
+      }
+    },
+    "/auth/google": {
+      post: {
+        tags: ["Autenticación y Gobernanza (Ley 8968)"],
+        summary: "Iniciar sesión o registrarse con Google ID Token (RS256 JWKS local, anti-replay)",
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { type: "object", required: ["credential"], properties: { credential: { type: "string" } } } } }
+        },
+        responses: {
+          "200": { description: "Sesión creada (token, refresh_token, is_new_user, auth_provider, has_local_password)" },
+          "401": { description: "Token de Google inválido, expirado o reutilizado" }
+        }
+      }
+    },
+    "/auth/set-password": {
+      post: {
+        tags: ["Autenticación y Gobernanza (Ley 8968)"],
+        summary: "Agregar contraseña local (cuentas Google, sin clave previa) o cambiarla (requiere currentPassword)",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["newPassword"],
+                properties: { newPassword: { type: "string", minLength: 8 }, currentPassword: { type: "string" } }
+              }
+            }
+          }
+        },
+        responses: {
+          "200": { description: "Contraseña configurada; alerta enviada por Brevo" },
+          "400": { description: "Contraseña débil" },
+          "401": { description: "Contraseña actual incorrecta" }
+        }
+      }
+    },
+    "/admin/ai/context": {
+      get: {
+        tags: ["Copiloto Admin IA (DeepSeek)"],
+        summary: "Snapshot operativo real de Supabase y catálogo de acciones permitidas (Solo Admin)",
+        security: [{ bearerAuth: [] }],
+        responses: { "200": { description: "operational_snapshot y allowed_actions" } }
+      }
+    },
+    "/admin/ai/query": {
+      post: {
+        tags: ["Copiloto Admin IA (DeepSeek)"],
+        summary: "Consulta a DeepSeek Cloud con contexto real y acciones propuestas filtradas (Solo Admin)",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["prompt"],
+                properties: {
+                  prompt: { type: "string", maxLength: 2000 },
+                  model: { type: "string", enum: ["deepseek-chat", "deepseek-reasoner"] },
+                  include_context: { type: "boolean", default: true }
+                }
+              }
+            }
+          }
+        },
+        responses: {
+          "200": { description: "Respuesta con is_live, proposed_actions (requires_confirmation) y resultado" },
+          "400": { description: "Prompt vacío/excesivo o modelo no permitido" }
+        }
+      }
+    },
+    "/admin/ai/execute-action": {
+      post: {
+        tags: ["Copiloto Admin IA (DeepSeek)"],
+        summary: "Ejecutar una acción segura propuesta, solo con confirmed:true y auditoría (Solo Admin)",
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["action_type", "confirmed"],
+                properties: {
+                  action_type: {
+                    type: "string",
+                    enum: ["scan_pet_automation_events", "run_pet_hint_detection", "mark_place_pet_outdated", "acknowledge_pet_event", "run_agent_job", "retry_notification"]
+                  },
+                  params: { type: "object" },
+                  confirmed: { type: "boolean" }
+                }
+              }
+            }
+          }
+        },
+        responses: {
+          "200": { description: "Acción ejecutada y registrada en audit_trail" },
+          "400": { description: "Sin confirmación humana, acción no permitida o parámetros faltantes" }
+        }
       }
     },
     "/places/multisource/search": {

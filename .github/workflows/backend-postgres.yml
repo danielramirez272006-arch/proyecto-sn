@@ -36,4 +36,5 @@ jobs:
       - run: npm run db:postgres:smoke
         env:
           PG_TEST_URL: postgresql://postgres:postgres@localhost:5432/synodos_test
+          PG_SSL: 'false'
       - run: npm test

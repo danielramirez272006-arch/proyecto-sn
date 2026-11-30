@@ -13,6 +13,7 @@ const supabaseClient = require('../config/supabase-config');
 const metricsCollector = require('../telemetry/metrics-collector');
 const { scheduler } = require('../../autonomous-agents');
 const { openApiSpec, renderSwaggerUiHtml } = require('../docs/swagger-ui-handler');
+const { ensureOpenApiCoverage } = require('../docs/openapi-route-coverage');
 const placesRepository = require('../../modules/places/places-repository');
 const auditService = require('../audit/audit-service');
 const { requireAuth, requireAdmin } = require('../middlewares/auth-role-guard');
@@ -43,9 +44,17 @@ router.get('/metrics', requireAdminInProd, (req, res) => {
 });
 
 // 3. Chequeo de Salud del Backend
-router.get('/health', (req, res) => {
+router.get('/health', async (req, res) => {
+  const database = await checkHealth();
+  if (!database.ok) {
+    return failure(res, 'Base de datos no disponible', 'DATABASE_UNAVAILABLE', {
+      database: database.status,
+    }, 503);
+  }
+
   return success(res, {
     status: 'healthy',
+    database: database.status,
     uptime_seconds: Math.floor(process.uptime()),
     timestamp: new Date().toISOString(),
     service: 'Synodos API — Plataforma Urbana Pet-Friendly Costa Rica',
@@ -1026,5 +1035,7 @@ router.delete('/client/account', requireAuth, rateLimiter.authLimiter, (req, res
 router.use('/client', require('../../modules/client-dashboard').clientRoutes);
 router.use('/agents', require('../../routes/agents-routes'));
 router.use('/rag', require('../../modules/rag').ragRoutes);
+
+ensureOpenApiCoverage(router, openApiSpec);
 
 module.exports = router;

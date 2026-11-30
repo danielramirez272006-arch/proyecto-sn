@@ -6,7 +6,7 @@ process.env.DB_DIALECT = 'sqlite';
 
 const app = require('../src/app');
 const { generateToken } = require('../src/shared/middlewares/auth-role-guard');
-const { runMigrations, runSeeds } = require('../src/shared/config/database');
+const { runMigrations, runSeeds, execute } = require('../src/shared/config/database');
 
 const RUTAS_SOLO_ADMIN = [
   ['GET', '/api/health/deep'],
@@ -31,6 +31,13 @@ const RUTAS_SOLO_ADMIN = [
 async function conServidor(fn) {
   await runMigrations();
   await runSeeds();
+  const testUsers = [
+    ['usr_cli_1', 'client'], ['usr_admin_ssrf', 'admin'], ['usr_admin_logout_test', 'admin'],
+    ['usr_admin_orm', 'admin'], ['usr_admin_owasp', 'admin'],
+  ];
+  for (const [id, role] of testUsers) {
+    await execute('INSERT OR IGNORE INTO users (id, name, email, password_hash, role) VALUES (?, ?, ?, ?, ?)', [id, id, `${id}@test.local`, 'test-hash', role]);
+  }
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });

@@ -6,11 +6,7 @@ const { formatError } = require('../utils/http-response');
  * encabezado para evadir los límites de intentos.
  */
 function clientIp(req) {
-  if (process.env.TRUST_PROXY === 'true') {
-    const forwarded = req.headers && req.headers['x-forwarded-for'];
-    if (forwarded) return String(forwarded).split(',')[0].trim();
-  }
-  return req.socket?.remoteAddress || '127.0.0.1';
+  return req.ip || req.socket?.remoteAddress || '127.0.0.1';
 }
 
 class RateLimiterRegistry {

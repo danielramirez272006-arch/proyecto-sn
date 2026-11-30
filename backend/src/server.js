@@ -20,18 +20,7 @@ async function bootstrap() {
       }
     }
 
-    // 1. Inicializar servidor HTTP en 0.0.0.0 (requerido por Render/contenedores)
-    const server = app.listen(env.port, '0.0.0.0', () => {
-      console.log(`[Server] Backend Express escuchando en http://0.0.0.0:${env.port}`);
-      console.log(`[Server] Documentación y salud en http://localhost:${env.port}/api/health`);
-    });
-
-    // Timeouts HTTP defensivos contra sockets colgados / Slowloris (OWASP A10:2025)
-    server.requestTimeout = 30000;
-    server.headersTimeout = 15000;
-    server.keepAliveTimeout = 65000;
-
-    // 2. Inicializar base de datos e hidratar tokens JWT revocados (OWASP A07:2025)
+    // 1. Inicializar base de datos e hidratar tokens JWT revocados (OWASP A07:2025)
     await initDatabase();
     await hydrateRevokedTokensFromDb();
 
@@ -56,11 +45,22 @@ async function bootstrap() {
       console.warn('[Server] Aviso al verificar admin bootstrap:', adminErr.message);
     }
 
-    // 4. Iniciar Worker de Correo y Orquestador de Agentes
+    // 4. Aceptar tráfico solo cuando la base de datos está inicializada.
+    const server = app.listen(env.port, '0.0.0.0', () => {
+      console.log(`[Server] Backend Express escuchando en http://0.0.0.0:${env.port}`);
+      console.log(`[Server] Documentación y salud en http://localhost:${env.port}/api/health`);
+    });
+
+    // Timeouts HTTP defensivos contra sockets colgados / Slowloris (OWASP A10:2025)
+    server.requestTimeout = 30000;
+    server.headersTimeout = 15000;
+    server.keepAliveTimeout = 65000;
+
+    // 5. Iniciar Worker de Correo y Orquestador de Agentes
     emailWorker.start();
     orchestrator.init();
 
-    // 5. Cierre limpio (Graceful shutdown) y manejo de excepciones no capturadas (OWASP A10:2025)
+    // 6. Cierre limpio (Graceful shutdown) y manejo de excepciones no capturadas (OWASP A10:2025)
     let isShuttingDown = false;
     const shutdown = async (signal = 'SIGTERM', exitCode = 0) => {
       if (isShuttingDown) return;

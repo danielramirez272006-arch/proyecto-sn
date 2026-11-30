@@ -15,6 +15,11 @@ module.exports = {
       description: "Servidor API Local / Producción"
     }
   ],
+  components: {
+    securitySchemes: {
+      bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" }
+    }
+  },
   tags: [
     { name: "Salud, Métricas y Diagnóstico", description: "Métricas Prometheus, telemetría y verificación de latencia" },
     { name: "Autenticación y Sesiones", description: "PBKDF2 Hashing, JWT, rotación de Refresh Tokens y sesiones de invitado" },
@@ -166,7 +171,9 @@ module.exports = {
     "/social/plans": {
       post: {
         tags: ["Planes Grupales (Social Dining)"],
-        summary: "Crear un nuevo plan grupal con opciones de paradas",
+        summary: "Crear un nuevo plan grupal con opciones de paradas (requiere sesión)",
+        description: "Requiere un token Bearer. El usuario autenticado queda como organizador del plan.",
+        security: [{ bearerAuth: [] }],
         requestBody: {
           required: true,
           content: {
@@ -221,6 +228,20 @@ module.exports = {
           "200": { description: "Detalle del plan con opciones y paradas" },
           "404": { description: "Plan no encontrado" }
         }
+      },
+      put: {
+        tags: ["Planes Grupales (Social Dining)"],
+        summary: "Editar manualmente un plan propio (requiere sesión)",
+        description: "Solo el organizador autenticado que creó el plan puede editarlo.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "code", in: "path", required: true, schema: { type: "string" } }
+        ],
+        responses: {
+          "200": { description: "Plan actualizado" },
+          "401": { description: "Se requiere iniciar sesión" },
+          "403": { description: "El usuario no es el organizador del plan" }
+        }
       }
     },
     "/social/plans/{code}/votes/{optionId}": {
@@ -254,7 +275,9 @@ module.exports = {
     "/social/plans/{code}/confirm": {
       post: {
         tags: ["Planes Grupales (Social Dining)"],
-        summary: "Confirmar y cerrar el plan seleccionado (Solo organizador)",
+        summary: "Confirmar y cerrar el plan seleccionado (requiere sesión; solo organizador)",
+        description: "Requiere token Bearer y que el usuario autenticado sea el organizador del plan.",
+        security: [{ bearerAuth: [] }],
         parameters: [
           { name: "code", in: "path", required: true, schema: { type: "string" } }
         ],
@@ -273,7 +296,30 @@ module.exports = {
           }
         },
         responses: {
-          "200": { description: "Plan confirmado con snapshot inmutable" }
+          "200": { description: "Plan confirmado con snapshot inmutable" },
+          "401": { description: "Se requiere iniciar sesión" },
+          "403": { description: "El usuario no es el organizador del plan" }
+        }
+      }
+    },
+    "/social/plans/{code}/proposals/{id}/decision": {
+      post: {
+        tags: ["Planes Grupales (Social Dining)"],
+        summary: "Aceptar o rechazar una propuesta (requiere sesión; solo organizador)",
+        description: "El usuario autenticado debe ser el organizador del plan.",
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: "code", in: "path", required: true, schema: { type: "string" } },
+          { name: "id", in: "path", required: true, schema: { type: "string" } }
+        ],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { type: "object", required: ["decision"], properties: { decision: { type: "string", enum: ["accept", "reject"] }, expected_revision: { type: "integer", description: "Requerido al aceptar la propuesta" } } } } }
+        },
+        responses: {
+          "200": { description: "Decisión registrada" },
+          "401": { description: "Se requiere iniciar sesión" },
+          "403": { description: "El usuario no es el organizador del plan" }
         }
       }
     },
@@ -390,7 +436,9 @@ module.exports = {
     "/storage/upload": {
       post: {
         tags: ["Almacenamiento y Archivos"],
-        summary: "Subir archivo a Supabase Storage con fallback local",
+        summary: "Subir archivo propio a Storage (requiere sesión; bucket places solo admin)",
+        description: "Requiere token Bearer. Los archivos se limitan a 5 MB y se valida que la firma del contenido coincida con el MIME. El bucket places está reservado para administradores.",
+        security: [{ bearerAuth: [] }],
         requestBody: {
           required: true,
           content: {
@@ -410,6 +458,8 @@ module.exports = {
         },
         responses: {
           "201": { description: "Archivo subido exitosamente con URL pública" },
+          "401": { description: "Se requiere iniciar sesión" },
+          "403": { description: "El bucket places requiere rol administrador" },
           "400": { description: "Parámetros o tipo MIME inválido" },
           "413": { description: "Archivo excede el límite de 5MB" }
         }

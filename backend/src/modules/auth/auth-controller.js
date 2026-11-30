@@ -43,6 +43,12 @@ class AuthController {
       setRefreshCookie(res, result.refresh_token);
       return success(res, result);
     } catch (err) {
+      if (err.message === 'GOOGLE_ACCOUNT_NO_PASSWORD') {
+        return unauthorized(
+          res,
+          'Cuenta o usuario ya existente vinculada con Google. Inicia sesión con el botón de Google y luego podrás agregar una contraseña en tu perfil.'
+        );
+      }
       if (err.message === 'INVALID_CREDENTIALS') {
         return unauthorized(res, 'Credenciales de acceso inválidas');
       }
@@ -100,7 +106,7 @@ class AuthController {
       return created(res, result);
     } catch (err) {
       if (err.message === 'EMAIL_ALREADY_REGISTERED') {
-        return conflict(res, 'El correo electrónico ya se encuentra registrado');
+        return conflict(res, 'Cuenta o usuario ya existente con este correo electrónico. Por favor, inicia sesión.');
       }
       next(err);
     }
@@ -217,17 +223,50 @@ class AuthController {
     }
   }
 
+  async setPassword(req, res, next) {
+    try {
+      const { newPassword, currentPassword } = req.body || {};
+      if (!newPassword) {
+        return badRequest(res, 'Debes ingresar la nueva contraseña (newPassword).');
+      }
+      const strength = authService.validatePasswordStrength(newPassword);
+      if (!strength.valid) {
+        return badRequest(res, strength.message);
+      }
+      const result = await authService.setOrChangePassword(
+        req.user.id,
+        { newPassword, currentPassword },
+        req
+      );
+      return success(res, result);
+    } catch (err) {
+      if (err.message === 'INVALID_CURRENT_PASSWORD') {
+        return unauthorized(res, 'La contraseña actual ingresada no es correcta.');
+      }
+      if (err.code === 'WEAK_PASSWORD') {
+        return badRequest(res, err.message);
+      }
+      if (err.message === 'USER_NOT_FOUND') {
+        return badRequest(res, 'Cuenta no encontrada.');
+      }
+      next(err);
+    }
+  }
+
   async deleteAccount(req, res, next) {
     try {
-      const { password, reason } = req.body || {};
-      if (!password) {
-        return badRequest(res, 'Debes confirmar tu contraseña actual (password) para eliminar tu cuenta.');
+      const { password, confirmEmail, reason } = req.body || {};
+      if (!password && !confirmEmail) {
+        return badRequest(res, 'Debes confirmar tu contraseña o correo electrónico para eliminar tu cuenta.');
       }
-      const result = await authService.deleteAccount(req.user.id, { password, reason }, req);
+      const result = await authService.deleteAccount(req.user.id, { password, confirmEmail, reason }, req);
       return success(res, result);
     } catch (err) {
       if (err.message === 'INVALID_CREDENTIALS') {
         return unauthorized(res, 'La contraseña de confirmación es incorrecta.');
+      }
+      if (err.message === 'INVALID_EMAIL_CONFIRMATION') {
+        return unauthorized(res, 'El correo de confirmación no coincide con el correo de tu cuenta.');
       }
       if (err.message === 'USER_NOT_FOUND') {
         return badRequest(res, 'Cuenta no encontrada.');

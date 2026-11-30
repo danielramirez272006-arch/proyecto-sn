@@ -89,6 +89,7 @@ export function Acceso() {
 
   const [errores, setErrores] = useState({});
   const [errorBackend, setErrorBackend] = useState('');
+  const [cuentaYaExiste, setCuentaYaExiste] = useState(false);
   const [exitoMensaje, setExitoMensaje] = useState('');
   const [modalRecuperarAbierto, setModalRecuperarAbierto] = useState(false);
   const [cargando, setCargando] = useState(false);
@@ -145,6 +146,7 @@ export function Acceso() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorBackend('');
+    setCuentaYaExiste(false);
     setExitoMensaje('');
 
     if (modo === 'recuperar') {
@@ -268,9 +270,18 @@ export function Acceso() {
       }, 450);
     } catch (err) {
       setCargando(false);
-      setErrorBackend(
-        err?.message || t('accesoExt.errRegistroFallback')
-      );
+      const msg = String(err?.message || '');
+      const esDuplicado =
+        err?.status === 409 ||
+        /ya se encuentra registrado|ya existente|already_registered/i.test(msg);
+      if (esDuplicado) {
+        setCuentaYaExiste(true);
+        setErrorBackend(
+          'Cuenta o usuario ya existente con este correo electrónico. Inicia sesión para acceder a tu cuenta.'
+        );
+      } else {
+        setErrorBackend(msg || t('accesoExt.errRegistroFallback'));
+      }
     }
   };
 
@@ -295,16 +306,24 @@ export function Acceso() {
 
   const handleGoogleCredential = React.useCallback(async (credential) => {
     setErrorBackend('');
+    setCuentaYaExiste(false);
     setExitoMensaje('');
     setCargando(true);
     try {
       const data = await loginConGoogle({ credential });
       const rol = data?.user?.role || 'client';
-      setExitoMensaje(rol === 'admin' ? t('accesoExt.okAdmin') : t('accesoExt.okUser'));
+      const yaExistia = data?.is_new_user === false;
+      setExitoMensaje(
+        yaExistia
+          ? 'Cuenta o usuario ya existente — Iniciando sesión con tu cuenta registrada...'
+          : rol === 'admin'
+          ? t('accesoExt.okAdmin')
+          : t('accesoExt.okUser')
+      );
       setTimeout(() => {
         setCargando(false);
         redirigirSegunRol(rol);
-      }, 350);
+      }, yaExistia ? 750 : 350);
     } catch (err) {
       setCargando(false);
       setErrorBackend(err?.message || 'No se pudo iniciar sesión con Google.');
@@ -888,9 +907,40 @@ export function Acceso() {
               )}
 
               {errorBackend && (
-                <div className="p-3.5 bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 rounded-xl border border-rose-200 dark:border-rose-800/60 text-xs flex items-start gap-2.5">
-                  <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
-                  <span className="font-medium leading-relaxed">{errorBackend}</span>
+                <div className="p-4 bg-rose-50 dark:bg-rose-950/45 text-rose-900 dark:text-rose-200 rounded-2xl border border-rose-300 dark:border-rose-800/70 text-xs space-y-3">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
+                    <div className="space-y-1">
+                      {cuentaYaExiste && (
+                        <span className="inline-block px-2 py-0.5 rounded-md bg-rose-200/80 dark:bg-rose-900/70 text-rose-950 dark:text-rose-100 text-[10px] font-extrabold uppercase tracking-wider">
+                          Cuenta o usuario ya existente
+                        </span>
+                      )}
+                      <p className="font-semibold leading-relaxed">{errorBackend}</p>
+                    </div>
+                  </div>
+
+                  {cuentaYaExiste && modo === 'registro' && (
+                    <div className="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-rose-200/80 dark:border-rose-800/50">
+                      <span className="text-[11px] opacity-85">
+                        ¿Ya tienes cuenta con <strong>{correoRegistro}</strong>?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCorreoLogin(correoRegistro.trim());
+                          setModo('login');
+                          setErrores({});
+                          setErrorBackend('');
+                          setCuentaYaExiste(false);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#501228] hover:bg-[#6E1E3A] text-white font-bold text-xs shadow-sm transition-all active:scale-95"
+                      >
+                        <LogIn className="w-3.5 h-3.5" />
+                        <span>Iniciar sesión ahora</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 

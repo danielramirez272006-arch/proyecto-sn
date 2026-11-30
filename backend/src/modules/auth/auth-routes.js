@@ -50,12 +50,18 @@ router.post(
   (req, res, next) => authController.resetPassword(req, res, next)
 );
 router.post(
-  '/delete-account',
+  '/set-password',
   requireAuth,
   authLimiter,
   validateBody({
-    password: { required: true, type: 'string', minLength: 1 }
+    newPassword: { required: true, type: 'string', minLength: 8, maxLength: 128 }
   }),
+  (req, res, next) => authController.setPassword(req, res, next)
+);
+router.post(
+  '/delete-account',
+  requireAuth,
+  authLimiter,
   (req, res, next) => authController.deleteAccount(req, res, next)
 );
 router.get('/google/config', (req, res) => {

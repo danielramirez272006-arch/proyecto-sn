@@ -341,6 +341,8 @@ class AuthService {
   async _loadUserProfileDetails(userId) {
     try {
       await this._ensurePetPhotoColumn();
+      const userRows = await query('SELECT password_hash FROM users WHERE id = ?', [userId]).catch(() => []);
+      const passwordHash = userRows?.[0]?.password_hash || '';
       const vaultRows = await query('SELECT * FROM user_vaults WHERE user_id = ?', [userId]).catch(() => []);
       const petRows = await query('SELECT * FROM user_pets WHERE user_id = ? ORDER BY created_at ASC', [userId]).catch(() => []);
       const vault = vaultRows?.[0] || null;
@@ -354,10 +356,20 @@ class AuthService {
         } catch {}
       }
 
+      const isGoogleLinked =
+        prefs.auth_provider === 'google' ||
+        Boolean(prefs.google_picture) ||
+        String(passwordHash).startsWith('GOOGLE_OAUTH_ONLY:');
+      const hasPassword =
+        Boolean(prefs.has_local_password) ||
+        (!String(passwordHash).startsWith('GOOGLE_OAUTH_ONLY:') && !isGoogleLinked);
+
       return {
         phone: vault?.phone || null,
         zone: vault?.zone || 'San José, Costa Rica',
         picture: prefs.google_picture || null,
+        authProvider: isGoogleLinked ? 'google' : 'local',
+        hasPassword,
         hasPet: vault ? Boolean(vault.has_pet) : Boolean(primaryPet),
         pets: petRows || [],
         pet: primaryPet
@@ -382,6 +394,8 @@ class AuthService {
       return {
         phone: null,
         zone: 'San José, Costa Rica',
+        authProvider: 'local',
+        hasPassword: true,
         hasPet: false,
         pets: [],
         pet: null
@@ -413,6 +427,10 @@ class AuthService {
       throw new Error('INVALID_CREDENTIALS');
     }
     const user = rows[0];
+
+    if (String(user.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:')) {
+      throw new Error('GOOGLE_ACCOUNT_NO_PASSWORD');
+    }
 
     if (!this.verifyPassword(password, user.password_hash)) {
       throw new Error('INVALID_CREDENTIALS');
@@ -611,8 +629,7 @@ class AuthService {
     };
   }
 
-  async _saveGooglePictureToVault(userId, pictureUrl) {
-    if (!this._isSafeGooglePictureUrl(pictureUrl)) return;
+  async _saveGooglePictureToVault(userId, pictureUrl, isNewUser = false) {
     try {
       await this._ensurePetPhotoColumn();
       const rows = await query('SELECT preferences_json FROM user_vaults WHERE user_id = ?', [userId]).catch(() => []);
@@ -623,8 +640,20 @@ class AuthService {
           ? JSON.parse(rows[0].preferences_json)
           : (rows[0].preferences_json || {});
       } catch {}
-      if (prefs.google_picture === pictureUrl) return;
-      prefs.google_picture = pictureUrl;
+      let changed = false;
+      if (this._isSafeGooglePictureUrl(pictureUrl) && prefs.google_picture !== pictureUrl) {
+        prefs.google_picture = pictureUrl;
+        changed = true;
+      }
+      if (prefs.auth_provider !== 'google') {
+        prefs.auth_provider = 'google';
+        changed = true;
+      }
+      if (isNewUser && prefs.has_local_password === undefined) {
+        prefs.has_local_password = false;
+        changed = true;
+      }
+      if (!changed) return;
       await execute(
         'UPDATE user_vaults SET preferences_json = ? WHERE user_id = ?',
         [JSON.stringify(prefs), userId]
@@ -648,7 +677,7 @@ class AuthService {
       isNewUser = true;
       const id = `usr_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
       const randomSecret = crypto.randomBytes(32).toString('hex');
-      const passwordHash = this.hashPassword(randomSecret);
+      const passwordHash = `GOOGLE_OAUTH_ONLY:${this.hashPassword(randomSecret)}`;
 
       await execute(
         `INSERT INTO users (id, name, email, password_hash, role)
@@ -675,12 +704,10 @@ class AuthService {
         pet: null,
       }).catch(() => {});
 
-      user = { id, name: gUser.name, email: gUser.email, role: 'client' };
+      user = { id, name: gUser.name, email: gUser.email, role: 'client', password_hash: passwordHash };
     }
 
-    if (gUser.picture) {
-      await this._saveGooglePictureToVault(user.id, gUser.picture);
-    }
+    await this._saveGooglePictureToVault(user.id, gUser.picture, isNewUser);
 
     const tokenPayload = {
       id: user.id,
@@ -1136,16 +1163,121 @@ class AuthService {
   }
 
   /**
-   * Baja del sistema y eliminación/anonimización de datos personales (Ley N.º 8968 CR)
+   * Establece por primera vez una contraseña local para cuentas vinculadas con Google (sin pedir contraseña previa)
+   * o cambia la contraseña existente si el usuario ya tenía una configurada.
    */
-  async deleteAccount(userId, { password, reason = 'Solicitud del titular (Ley N.º 8968)' } = {}, req = null) {
+  async setOrChangePassword(userId, { newPassword, currentPassword = '' } = {}, req = null) {
     const rows = await query('SELECT id, email, name, password_hash FROM users WHERE id = ?', [userId]);
     if (!rows || rows.length === 0) {
       throw new Error('USER_NOT_FOUND');
     }
     const user = rows[0];
 
-    if (!this.verifyPassword(password, user.password_hash)) {
+    const vaultRows = await query('SELECT preferences_json FROM user_vaults WHERE user_id = ?', [userId]).catch(() => []);
+    let prefs = {};
+    if (vaultRows?.[0]?.preferences_json) {
+      try {
+        prefs = typeof vaultRows[0].preferences_json === 'string'
+          ? JSON.parse(vaultRows[0].preferences_json)
+          : (vaultRows[0].preferences_json || {});
+      } catch {}
+    }
+
+    const isGoogleLinked =
+      prefs.auth_provider === 'google' ||
+      Boolean(prefs.google_picture) ||
+      String(user.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:');
+    const hasLocalPassword =
+      Boolean(prefs.has_local_password) ||
+      (!String(user.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:') && !isGoogleLinked);
+
+    if (hasLocalPassword) {
+      if (!currentPassword || !this.verifyPassword(currentPassword, user.password_hash)) {
+        throw new Error('INVALID_CURRENT_PASSWORD');
+      }
+    }
+
+    const strength = this.validatePasswordStrength(newPassword);
+    if (!strength.valid) {
+      const err = new Error(strength.message);
+      err.code = 'WEAK_PASSWORD';
+      throw err;
+    }
+
+    const newHash = this.hashPassword(newPassword);
+    await execute(
+      'UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [newHash, user.id]
+    );
+
+    prefs.has_local_password = true;
+    if (vaultRows && vaultRows.length > 0) {
+      await execute(
+        'UPDATE user_vaults SET preferences_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?',
+        [JSON.stringify(prefs), user.id]
+      ).catch(() => {});
+    } else {
+      await this._saveInitialUserVaultAndPet(user.id, {}).catch(() => {});
+      await execute(
+        'UPDATE user_vaults SET preferences_json = ? WHERE user_id = ?',
+        [JSON.stringify(prefs), user.id]
+      ).catch(() => {});
+    }
+
+    await auditService.record({
+      userId: user.id,
+      action: hasLocalPassword ? 'USER_PASSWORD_CHANGED' : 'USER_PASSWORD_SET_FROM_GOOGLE',
+      resource: 'users',
+      resourceId: user.id,
+      details: { provider: isGoogleLinked ? 'google' : 'local', had_password: hasLocalPassword },
+      req
+    }).catch(() => {});
+
+    return {
+      updated: true,
+      has_password: true,
+      message: hasLocalPassword
+        ? 'Tu contraseña se ha actualizado correctamente.'
+        : 'Contraseña agregada con éxito. Ahora puedes iniciar sesión tanto con Google como con tu correo y contraseña.'
+    };
+  }
+
+  /**
+   * Baja del sistema y eliminación/anonimización de datos personales (Ley N.º 8968 CR)
+   */
+  async deleteAccount(userId, { password = '', confirmEmail = '', reason = 'Solicitud del titular (Ley N.º 8968)' } = {}, req = null) {
+    const rows = await query('SELECT id, email, name, password_hash FROM users WHERE id = ?', [userId]);
+    if (!rows || rows.length === 0) {
+      throw new Error('USER_NOT_FOUND');
+    }
+    const user = rows[0];
+
+    const vaultRows = await query('SELECT preferences_json FROM user_vaults WHERE user_id = ?', [userId]).catch(() => []);
+    let prefs = {};
+    if (vaultRows?.[0]?.preferences_json) {
+      try {
+        prefs = typeof vaultRows[0].preferences_json === 'string'
+          ? JSON.parse(vaultRows[0].preferences_json)
+          : (vaultRows[0].preferences_json || {});
+      } catch {}
+    }
+
+    const isGoogleLinked =
+      prefs.auth_provider === 'google' ||
+      Boolean(prefs.google_picture) ||
+      String(user.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:');
+    const hasLocalPassword =
+      Boolean(prefs.has_local_password) ||
+      (!String(user.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:') && !isGoogleLinked);
+
+    const candidateConfirm = String(confirmEmail || password || '').trim().toLowerCase();
+    const userEmailNorm = String(user.email || '').trim().toLowerCase();
+
+    if (!hasLocalPassword) {
+      if (candidateConfirm !== userEmailNorm && candidateConfirm !== 'eliminar') {
+        throw new Error('INVALID_EMAIL_CONFIRMATION');
+      }
+    } else if (!this.verifyPassword(password, user.password_hash)) {
       throw new Error('INVALID_CREDENTIALS');
     }
 

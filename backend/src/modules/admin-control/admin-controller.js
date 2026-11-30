@@ -1,4 +1,5 @@
 const adminService = require('./admin-service');
+const adminAiCopilotService = require('./admin-ai-copilot-service');
 const petVerificationService = require('./pet-verification-service');
 const petPolicyHintDetector = require('./pet-policy-hint-detector');
 const placesRepository = require('../places/places-repository');
@@ -96,23 +97,51 @@ class AdminController {
     });
   }
 
-  async runAdminAiQuery(req, res, next) {
+  async getAdminAiContext(req, res, next) {
     try {
-      const { prompt, system_instruction, model } = req.body || {};
-      if (!prompt) return badRequest(res, 'El campo prompt es requerido');
-
-      const result = await deepSeekClient.generateJson({
-        prompt,
-        systemInstruction: system_instruction || 'Eres el asistente administrativo y analista operacional de Sinergia Urbana Costa Rica, potenciado por DeepSeek AI.',
-        model: model || 'deepseek-chat'
-      });
-
+      const snapshot = await adminAiCopilotService.buildOperationalSnapshot();
       return success(res, {
-        provider: 'DeepSeek AI (Admin)',
-        model: model || deepSeekClient.model,
-        result
+        provider: 'DeepSeek Cloud (Admin)',
+        is_key_configured: deepSeekClient.isConfigured(),
+        allowed_actions: adminAiCopilotService.getAllowedActionsCatalog(),
+        operational_snapshot: snapshot,
       });
     } catch (err) {
+      next(err);
+    }
+  }
+
+  async runAdminAiQuery(req, res, next) {
+    try {
+      const { prompt, model, include_context } = req.body || {};
+      const data = await adminAiCopilotService.runAdminQuery({
+        prompt,
+        model: model || null,
+        includeContext: include_context !== false,
+        actorUserId: req.user?.id || null,
+        req,
+      });
+      return success(res, data);
+    } catch (err) {
+      if (err.status === 400) return badRequest(res, err.message);
+      next(err);
+    }
+  }
+
+  async executeAdminAiAction(req, res, next) {
+    try {
+      const { action_type, params, confirmed } = req.body || {};
+      const data = await adminAiCopilotService.executeApprovedAction({
+        actionType: action_type,
+        params: params || {},
+        confirmed: confirmed === true,
+        actorUserId: req.user?.id || null,
+        req,
+      });
+      return success(res, data);
+    } catch (err) {
+      if (err.status === 400) return badRequest(res, err.message);
+      if (err.status === 404) return notFound(res, err.message);
       next(err);
     }
   }

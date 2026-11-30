@@ -10,7 +10,7 @@ class DeepSeekSafeClient {
     this.temperature = env.deepseek?.temperature ?? 0.2;
     this.requestCountToday = 0;
     this.providerName = 'DeepSeek';
-    this.timeoutMs = parseInt(process.env.DEEPSEEK_TIMEOUT_MS || '8000', 10);
+    this.timeoutMs = parseInt(process.env.DEEPSEEK_TIMEOUT_MS || '20000', 10);
     this.chatSessions = new Map(); // session_id -> messages array
   }
 
@@ -30,14 +30,16 @@ class DeepSeekSafeClient {
       const endpoint = `${this.baseUrl.replace(/\/+$/, '')}/chat/completions`;
       
       const messages = [];
-      if (systemInstruction) {
-        messages.push({ role: 'system', content: systemInstruction });
-      } else {
-        messages.push({
-          role: 'system',
-          content: 'Eres el copiloto inteligente de Sinergia Urbana Costa Rica. Devuelve siempre un objeto JSON válido y estructurado.'
-        });
-      }
+      const baseSystem = systemInstruction
+        ? systemInstruction
+        : 'Eres el copiloto inteligente de Sinergia Urbana Costa Rica. Devuelve siempre un objeto JSON válido y estructurado.';
+      const hasJsonHint = /json/i.test(baseSystem) || /json/i.test(String(prompt || ''));
+      messages.push({
+        role: 'system',
+        content: hasJsonHint
+          ? baseSystem
+          : `${baseSystem} Responde siempre con un objeto JSON válido y estructurado.`
+      });
       messages.push({ role: 'user', content: prompt });
 
       const response = await fetch(endpoint, {

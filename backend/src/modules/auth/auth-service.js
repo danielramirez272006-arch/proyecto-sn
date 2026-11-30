@@ -703,14 +703,27 @@ class AuthService {
     }).catch(() => {});
 
     if (isNewUser) {
+      const welcomeTemplateId = parseInt(
+        process.env.BREVO_WELCOME_TEMPLATE_ID || String(env.email?.welcomeTemplateId || '0'),
+        10
+      ) || null;
       emailClient.sendMail({
         to: user.email,
         toName: user.name,
         subject: '¡Bienvenido a Synodos Pet OS!',
-        text: `¡Pura vida, ${user.name}! Tu cuenta en Synodos Pet OS con Google ya está activa.`,
+        text: `¡Pura vida, ${user.name}! Tu cuenta en Synodos Pet OS con Google ya está activa. Explora terrazas pet-friendly, el Mapa GAM y el Copiloto Argos en ${env.frontendUrl}.`,
+        html: this._buildWelcomeEmailHtml({
+          name: user.name,
+          authProvider: 'google',
+          appUrl: env.frontendUrl,
+        }),
+        templateId: welcomeTemplateId,
+        params: { NAME: user.name, APP_URL: env.frontendUrl },
         idempotencyKey: `welcome_google_${user.id}`,
         tags: ['auth', 'welcome', 'google'],
-      }).catch(() => {});
+      }).catch((mailErr) => {
+        console.warn('[Auth] No se pudo enviar correo de bienvenida Google:', mailErr.message);
+      });
     }
 
     const profileDetails = await this._loadUserProfileDetails(user.id);
@@ -816,13 +829,16 @@ class AuthService {
       process.env.BREVO_WELCOME_TEMPLATE_ID || String(env.email?.welcomeTemplateId || '0'),
       10
     ) || null;
-    const safeWelcomeName = cleanName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     emailClient.sendMail({
       to: normalizedEmail,
       toName: cleanName,
       subject: '¡Bienvenido a Synodos Pet OS!',
       text: `¡Pura vida, ${cleanName}! Tu cuenta en Synodos Pet OS ya está activa. Explora terrazas pet-friendly, el Mapa GAM y el Copiloto Argos en ${env.frontendUrl}.`,
-      html: `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:18px;overflow:hidden;border:1px solid #E5D5E0;"><div style="background:#501228;padding:24px 28px;color:#FFFFFF;"><h2 style="margin:0;font-size:22px;">¡Pura vida, ${safeWelcomeName}!</h2><p style="margin:6px 0 0;color:#F5D8E2;font-size:13px;">Synodos Pet OS · Costa Rica</p></div><div style="height:4px;background:#1DA481;"></div><div style="padding:24px 28px;color:#1F2937;font-size:14.5px;line-height:1.6;"><p style="margin:0 0 14px;">Tu cuenta ya está lista para descubrir <strong>terrazas pet-friendly verificadas</strong>, consultar el clima del GAM y conversar con <strong>Argos</strong>.</p><p style="margin:0;"><a href="${env.frontendUrl}" style="display:inline-block;background:#501228;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:999px;">Explorar Synodos &rarr;</a></p></div></div>`,
+      html: this._buildWelcomeEmailHtml({
+        name: cleanName,
+        authProvider: 'email',
+        appUrl: env.frontendUrl,
+      }),
       templateId: welcomeTemplateId,
       params: { NAME: cleanName, APP_URL: env.frontendUrl },
       idempotencyKey: `welcome_${id}`,
@@ -1062,7 +1078,7 @@ class AuthService {
 
   async resetPassword({ email, token, newPassword }, req = null) {
     const normalizedEmail = String(email || '').trim().toLowerCase();
-    const userRows = await query('SELECT id, email FROM users WHERE LOWER(email) = ?', [normalizedEmail]);
+    const userRows = await query('SELECT id, email, name FROM users WHERE LOWER(email) = ?', [normalizedEmail]);
     if (!userRows || userRows.length === 0) {
       throw new Error('INVALID_RESET_TOKEN');
     }
@@ -1127,6 +1143,23 @@ class AuthService {
       details: { sessions_revoked: true },
       req
     }).catch(() => {});
+
+    const changedAt = new Date().toLocaleString('es-CR', { timeZone: 'America/Costa_Rica' });
+    emailClient.sendMail({
+      to: user.email,
+      toName: user.name || '',
+      subject: 'Tu contraseña de Synodos Pet OS fue actualizada',
+      text: `Hola ${user.name || 'explorador'}, confirmamos que tu contraseña de Synodos Pet OS fue actualizada (${changedAt}) y cerramos todas tus sesiones anteriores por seguridad.`,
+      html: this._buildPasswordChangedEmailHtml({
+        name: user.name || 'explorador',
+        changedAt,
+        appUrl: env.frontendUrl,
+      }),
+      idempotencyKey: `pwd_changed_${record.id}`,
+      tags: ['auth', 'security', 'password-changed'],
+    }).catch((mailErr) => {
+      console.warn('[Auth] No se pudo enviar alerta de cambio de contraseña:', mailErr.message);
+    });
 
     return {
       reset: true,
@@ -1323,6 +1356,200 @@ class AuthService {
     }
 
     return { created: false, updated: false, id: current.id, email: normalizedEmail, role: 'admin' };
+  }
+
+  _buildWelcomeEmailHtml({ name = 'explorador', authProvider = 'email', appUrl = env.frontendUrl } = {}) {
+    const safeName = String(name || 'explorador')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+    const safeAppUrl = String(appUrl || 'http://localhost:5173').replace(/"/g, '%22');
+    const logoUrl = 'https://hnnnreowlbtqqjhpmdvd.supabase.co/storage/v1/object/public/gotox-place-photos-public/brand/synodos-logo.jpg';
+    const providerBadge = authProvider === 'google'
+      ? 'CUENTA ACTIVADA CON GOOGLE'
+      : 'CUENTA ACTIVADA';
+    const introCopy = authProvider === 'google'
+      ? 'Tu cuenta en <strong>Synodos Pet OS</strong> vinculada con Google ya está lista para explorar Costa Rica junto a tu mascota.'
+      : 'Tu cuenta en <strong>Synodos Pet OS</strong> ya está activa y lista para explorar Costa Rica junto a tu mascota.';
+
+    return `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Bienvenido a Synodos Pet OS</title>
+</head>
+<body style="margin:0;padding:24px 12px;background-color:#F6F1F4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1F2937;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">
+    Tu cuenta ya está activa: explora terrazas pet-friendly verificadas, el Mapa GAM y el Copiloto Argos IA.&nbsp;&zwnj;&nbsp;&zwnj;
+  </div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;margin:0 auto;">
+    <tr>
+      <td style="background:#FFFFFF;border-radius:20px;overflow:hidden;border:1px solid #E9D8E1;box-shadow:0 12px 30px rgba(80,18,40,0.08);">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:linear-gradient(135deg,#501228 0%,#6F1D3A 100%);background-color:#501228;">
+          <tr>
+            <td style="padding:28px 30px 24px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td width="58" valign="middle" style="padding-right:14px;">
+                    <img src="${logoUrl}" alt="Synodos Pet OS" width="52" height="52" style="display:block;border-radius:14px;border:2px solid rgba(255,255,255,0.28);background:#FFFFFF;object-fit:cover;" />
+                  </td>
+                  <td valign="middle">
+                    <div style="display:inline-block;background:rgba(29,164,129,0.22);color:#A7F3D0;font-size:11px;font-weight:700;letter-spacing:0.08em;padding:4px 10px;border-radius:999px;margin-bottom:6px;">
+                      ${providerBadge}
+                    </div>
+                    <h1 style="margin:0;color:#FFFFFF;font-size:23px;line-height:1.25;font-weight:800;">
+                      ¡Pura vida, ${safeName}!
+                    </h1>
+                    <p style="margin:4px 0 0;color:#F3D5E0;font-size:13px;">
+                      Synodos Pet OS · Costa Rica
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <div style="height:4px;background:#1DA481;font-size:0;line-height:0;">&nbsp;</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+          <tr>
+            <td style="padding:28px 30px 24px;">
+              <p style="margin:0 0 18px;font-size:15px;line-height:1.65;color:#374151;">
+                ${introCopy}
+              </p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:22px;">
+                <tr>
+                  <td style="padding:12px 14px;background:#FAF6F8;border:1px solid #EFE2E8;border-radius:12px;">
+                    <div style="font-size:13.5px;font-weight:700;color:#501228;margin-bottom:4px;">Terrazas pet-friendly verificadas</div>
+                    <div style="font-size:13px;color:#4B5563;line-height:1.5;">Descubre cafeterías, restaurantes y parques con políticas claras para perros y gatos en el GAM.</div>
+                  </td>
+                </tr>
+                <tr><td style="height:10px;font-size:0;line-height:0;">&nbsp;</td></tr>
+                <tr>
+                  <td style="padding:12px 14px;background:#F2FBF8;border:1px solid #D1F2E8;border-radius:12px;">
+                    <div style="font-size:13.5px;font-weight:700;color:#0F766E;margin-bottom:4px;">Mapa GAM en vivo y Copiloto Argos IA</div>
+                    <div style="font-size:13px;color:#4B5563;line-height:1.5;">Consulta rutas, clima para paseos, veterinarias 24/7 y recomendaciones personalizadas al instante.</div>
+                  </td>
+                </tr>
+              </table>
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto;">
+                <tr>
+                  <td align="center" style="border-radius:999px;background-color:#501228;">
+                    <a href="${safeAppUrl}" style="display:inline-block;padding:13px 28px;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14.5px;letter-spacing:0.01em;">
+                      Explorar Synodos Pet OS &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#FAF7F9;border-top:1px solid #EFE4EA;">
+          <tr>
+            <td style="padding:16px 30px;text-align:center;font-size:12px;color:#6B7280;line-height:1.5;">
+              Synodos Pet OS · Protección de datos conforme a la Ley N.° 8968 de Costa Rica.<br />
+              Si no creaste esta cuenta, puedes ignorar este mensaje con seguridad.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+  }
+
+  _buildPasswordChangedEmailHtml({ name = 'explorador', changedAt = '', appUrl = env.frontendUrl } = {}) {
+    const safeName = String(name || 'explorador')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+    const safeDate = String(changedAt || new Date().toISOString())
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const safeAppUrl = String(appUrl || 'http://localhost:5173').replace(/"/g, '%22');
+    const logoUrl = 'https://hnnnreowlbtqqjhpmdvd.supabase.co/storage/v1/object/public/gotox-place-photos-public/brand/synodos-logo.jpg';
+
+    return `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Contraseña actualizada · Synodos Pet OS</title>
+</head>
+<body style="margin:0;padding:24px 12px;background-color:#F6F1F4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1F2937;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">
+    Confirmación de seguridad: tu contraseña de Synodos Pet OS fue actualizada y cerramos sesiones anteriores.&nbsp;&zwnj;&nbsp;&zwnj;
+  </div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;margin:0 auto;">
+    <tr>
+      <td style="background:#FFFFFF;border-radius:20px;overflow:hidden;border:1px solid #E9D8E1;box-shadow:0 12px 30px rgba(80,18,40,0.08);">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:linear-gradient(135deg,#501228 0%,#6F1D3A 100%);background-color:#501228;">
+          <tr>
+            <td style="padding:26px 30px 22px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td width="58" valign="middle" style="padding-right:14px;">
+                    <img src="${logoUrl}" alt="Synodos Pet OS" width="50" height="50" style="display:block;border-radius:14px;border:2px solid rgba(255,255,255,0.28);background:#FFFFFF;object-fit:cover;" />
+                  </td>
+                  <td valign="middle">
+                    <div style="display:inline-block;background:rgba(29,164,129,0.22);color:#A7F3D0;font-size:11px;font-weight:700;letter-spacing:0.08em;padding:4px 10px;border-radius:999px;margin-bottom:6px;">
+                      ALERTA DE SEGURIDAD
+                    </div>
+                    <h1 style="margin:0;color:#FFFFFF;font-size:21px;line-height:1.25;font-weight:800;">
+                      Contraseña actualizada
+                    </h1>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <div style="height:4px;background:#1DA481;font-size:0;line-height:0;">&nbsp;</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+          <tr>
+            <td style="padding:26px 30px 24px;">
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#374151;">
+                Hola <strong>${safeName}</strong>, te confirmamos que la contraseña de tu cuenta en <strong>Synodos Pet OS</strong> fue cambiada correctamente.
+              </p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:20px;">
+                <tr>
+                  <td style="padding:12px 14px;background:#F2FBF8;border:1px solid #D1F2E8;border-radius:12px;font-size:13.5px;color:#0F5132;line-height:1.55;">
+                    <strong>Fecha y hora (Costa Rica):</strong> ${safeDate}<br />
+                    <strong>Protección aplicada:</strong> cerramos automáticamente todas las sesiones activas anteriores.
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0 0 20px;font-size:13.5px;line-height:1.6;color:#6B7280;">
+                Si no reconoces este cambio, solicita de inmediato un nuevo restablecimiento de contraseña desde la pantalla de acceso.
+              </p>
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto;">
+                <tr>
+                  <td align="center" style="border-radius:999px;background-color:#501228;">
+                    <a href="${safeAppUrl}/acceso" style="display:inline-block;padding:12px 26px;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;">
+                      Ir a Synodos Pet OS &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#FAF7F9;border-top:1px solid #EFE4EA;">
+          <tr>
+            <td style="padding:15px 30px;text-align:center;font-size:12px;color:#6B7280;">
+              Synodos Pet OS · Costa Rica · Notificación automática de seguridad
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
   }
 }
 

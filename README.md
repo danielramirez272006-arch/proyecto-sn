@@ -37,7 +37,7 @@ sn/
 │   │   ├── functions/pet-policy-review-batch/index.ts
 │   │   ├── migrations/20261127_pet_policy_review_cron.sql
 │   │   └── schema/
-│   └── test/                  # Suite automatizada (166/166 pruebas con node --test)
+│   └── test/                  # Suite automatizada (167/167 pruebas con node --test)
 ├── frontend/                  # Aplicación web React + Vite (3 temas visuales, Mapa GAM, Terrazas, Argos, Admin)
 ├── n8n/workflows/             # Workflows 01..03 conectados con Google Workspace
 ├── docs/                      # Contratos de API, arquitectura, matriz RBAC y diagramas ER
@@ -97,7 +97,7 @@ npm run dev
 
 ### 2. Comandos Útiles del Backend
 ```bash
-# Ejecutar toda la suite automatizada (166 pruebas)
+# Ejecutar toda la suite automatizada (167 pruebas)
 npm --prefix backend test
 
 # Verificar conexión y aplicar esquema en Supabase PostgreSQL
@@ -113,7 +113,7 @@ El repositorio incluye [`render.yaml`](render.yaml) para desplegar **Frontend co
 
 ---
 
-## 🧪 Suite de Pruebas Automatizadas (166 / 166 Passing)
+## 🧪 Suite de Pruebas Automatizadas (167 / 167 Passing)
 
 Ejecutada con `node --test`:
 - `backend/test/google-oauth.test.js` — Verificación RS256 local con Google JWKS, `google_sub`, `has_local_password`, anti-replay y baja Ley N.º 8968 con re-autenticación Google.

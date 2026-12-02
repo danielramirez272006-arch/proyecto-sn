@@ -186,7 +186,7 @@ export function A11yFloatingDock() {
             aria-hidden="true"
           />
           <div
-            className={`relative z-10 w-full max-w-2xl max-h-[90dvh] overflow-y-auto gotox-scrollbar rounded-3xl border p-6 sm:p-7 shadow-2xl space-y-6 ${panelTema}`}
+            className={`synodos-a11y-panel ${esClaro ? 'synodos-a11y-panel--light' : ''} relative z-10 w-full max-w-2xl max-h-[90dvh] overflow-y-auto gotox-scrollbar rounded-3xl border p-6 sm:p-7 shadow-2xl space-y-6 ${panelTema}`}
           >
             {/* Cabecera */}
             <div className="flex items-start justify-between gap-4 border-b border-current/10 pb-4">
@@ -195,14 +195,14 @@ export function A11yFloatingDock() {
                   <Accessibility className="w-6 h-6 text-[#F27B91]" aria-hidden="true" />
                 </div>
                 <div className="space-y-1">
-                  <h2 id="synodos-a11y-title" className="font-serif text-xl sm:text-2xl font-bold leading-tight">
-                    {t('a11y.titulo')}
+                  <h2 id="synodos-a11y-title" className="synodos-a11y-title font-serif text-xl sm:text-2xl font-bold leading-tight" style={esClaro ? { color: '#111827', opacity: 1, WebkitTextFillColor: '#111827' } : undefined}>
+                    {t('a11y.titulo') || 'Ajustes de accesibilidad e idioma'}
                   </h2>
-                  <p className="text-xs opacity-75 leading-relaxed">
-                    {t('a11y.subtitulo')}
+                  <p className="synodos-a11y-header-copy text-xs opacity-75 leading-relaxed" style={esClaro ? { color: '#334155', opacity: 1, WebkitTextFillColor: '#334155' } : undefined}>
+                    {t('a11y.subtitulo') || 'Configura lectura, contraste, movimiento y lenguaje.'}
                   </p>
-                  <p className="text-[11px] font-semibold text-[#F27B91]">
-                    {t('a11y.atajoTeclado')}
+                  <p className="synodos-a11y-header-copy text-[11px] font-semibold text-[#F27B91]" style={esClaro ? { color: '#9f3656', opacity: 1, WebkitTextFillColor: '#9f3656' } : undefined}>
+                    {t('a11y.atajoTeclado') || 'Atajo: Alt + A · Esc para cerrar'}
                   </p>
                 </div>
               </div>
@@ -212,26 +212,27 @@ export function A11yFloatingDock() {
                 type="button"
                 onClick={() => setAbierto(false)}
                 aria-label={t('a11y.cerrar')}
-                className="p-2 rounded-xl border border-current/15 opacity-75 hover:opacity-100 hover:bg-current/5 transition-colors shrink-0"
+                className="synodos-a11y-close p-2 rounded-xl border border-current/15 opacity-75 hover:opacity-100 hover:bg-current/5 transition-colors shrink-0"
+                style={esClaro ? { color: '#111827', opacity: 1, WebkitTextFillColor: '#111827' } : undefined}
               >
-                <X className="w-5 h-5" aria-hidden="true" />
+                <X className="w-5 h-5" aria-hidden="true" style={esClaro ? { color: '#111827', stroke: '#111827', opacity: 1 } : undefined} />
               </button>
             </div>
 
             {/* 1. Selector de Idioma (6 idiomas principales) */}
             <section className="space-y-2.5" aria-labelledby="a11y-lang-heading">
-              <h3 id="a11y-lang-heading" className="text-xs font-bold uppercase tracking-wider flex items-center gap-2">
+              <h3 id="a11y-lang-heading" className="synodos-a11y-section-heading text-xs font-bold uppercase tracking-wider flex items-center gap-2" style={esClaro ? { color: '#111827', opacity: 1, WebkitTextFillColor: '#111827' } : undefined}>
                 <Globe className="w-4 h-4 text-[#F27B91]" aria-hidden="true" />
-                <span>{t('a11y.idiomaSeccion')}</span>
+                <span>{t('a11y.idiomaSeccion') || 'Idioma'}</span>
               </h3>
               <SelectorIdioma variant="grid" />
             </section>
 
             {/* 2. Tamaño de Texto */}
             <section className="space-y-2.5" aria-labelledby="a11y-textsize-heading">
-              <h3 id="a11y-textsize-heading" className="text-xs font-bold uppercase tracking-wider flex items-center gap-2">
+              <h3 id="a11y-textsize-heading" className="synodos-a11y-section-heading text-xs font-bold uppercase tracking-wider flex items-center gap-2" style={esClaro ? { color: '#111827', opacity: 1, WebkitTextFillColor: '#111827' } : undefined}>
                 <Type className="w-4 h-4 text-[#F27B91]" aria-hidden="true" />
-                <span>{t('a11y.tamanoTexto')}</span>
+                <span>{t('a11y.tamanoTexto') || 'Tamaño del texto'}</span>
               </h3>
               <div className="grid grid-cols-3 gap-2" role="group" aria-labelledby="a11y-textsize-heading">
                 {escalas.map((esc) => {
@@ -242,7 +243,7 @@ export function A11yFloatingDock() {
                       type="button"
                       aria-pressed={activo}
                       onClick={() => setEscalaTexto(esc.id, `${t('a11y.tamanoTexto')}: ${esc.label}`)}
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-semibold transition-all ${
+                      className={`synodos-a11y-scale-control py-2.5 px-3 rounded-xl border text-xs font-semibold transition-all ${
                         activo
                           ? 'bg-[#501228] text-white border-[#F27B91]/60 shadow-sm font-bold'
                           : `${tarjetaItem}`
@@ -261,9 +262,9 @@ export function A11yFloatingDock() {
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2 text-xs font-bold">
                     <Volume2 className="w-4 h-4 text-[#F27B91]" aria-hidden="true" />
-                    <span>{t('a11y.leerPagina')}</span>
+                  <span className="synodos-a11y-copy">{t('a11y.leerPagina')}</span>
                   </div>
-                  <p className="text-[11px] opacity-75 leading-snug">
+                <p className="synodos-a11y-copy text-[11px] opacity-75 leading-snug">
                     {t('a11y.leerPaginaDesc')}
                   </p>
                 </div>
@@ -311,9 +312,9 @@ export function A11yFloatingDock() {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 text-xs font-bold">
                         <Icono className="w-4 h-4 text-[#F27B91] shrink-0" aria-hidden="true" />
-                        <span>{sw.titulo}</span>
+                        <span className="synodos-a11y-copy">{sw.titulo}</span>
                       </div>
-                      <p className="text-[11px] opacity-75 leading-snug">{sw.desc}</p>
+                      <p className="synodos-a11y-copy text-[11px] opacity-75 leading-snug">{sw.desc}</p>
                     </div>
                     <span
                       aria-hidden="true"
@@ -337,7 +338,7 @@ export function A11yFloatingDock() {
               <button
                 type="button"
                 onClick={() => restablecer(t('a11y.anuncioRestablecido'))}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-current/20 text-xs font-semibold hover:bg-current/5 transition-colors"
+                className="synodos-a11y-neutral-control inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-current/20 text-xs font-semibold hover:bg-current/5 transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{t('a11y.restablecer')}</span>

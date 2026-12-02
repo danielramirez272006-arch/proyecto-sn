@@ -1407,6 +1407,10 @@ class AuthService {
       await tx.execute('DELETE FROM password_reset_tokens WHERE user_id = ?', [user.id]);
       await tx.execute('DELETE FROM user_roles WHERE user_id = ?', [user.id]);
       await tx.execute('DELETE FROM ai_chat_messages WHERE user_id = ?', [user.id]);
+      await tx.execute('DELETE FROM game_reward_transactions WHERE user_id = ?', [user.id]).catch(() => {});
+      await tx.execute('DELETE FROM game_reward_daily_claims WHERE user_id = ?', [user.id]).catch(() => {});
+      await tx.execute('DELETE FROM game_reward_unlocks WHERE user_id = ?', [user.id]).catch(() => {});
+      await tx.execute('DELETE FROM game_reward_ledger WHERE user_id = ?', [user.id]).catch(() => {});
       await tx.execute('DELETE FROM user_mobility_logs WHERE user_id = ?', [user.id]);
       await tx.execute('DELETE FROM push_subscriptions WHERE user_id = ?', [user.id]);
       await tx.execute(
@@ -1476,7 +1480,7 @@ class AuthService {
     return {
       request_id: reqId,
       status: 'completed',
-      deleted_or_anonymized: ['users', 'user_pets', 'user_vaults', 'refresh_tokens', 'password_reset_tokens', 'user_roles', 'ai_chat_messages', 'user_mobility_logs', 'push_subscriptions', 'user_consents', 'ai_interaction_logs'],
+      deleted_or_anonymized: ['users', 'user_pets', 'user_vaults', 'refresh_tokens', 'password_reset_tokens', 'user_roles', 'ai_chat_messages', 'game_reward_transactions', 'game_reward_daily_claims', 'game_reward_unlocks', 'game_reward_ledger', 'user_mobility_logs', 'push_subscriptions', 'user_consents', 'ai_interaction_logs'],
       retained_legal_summary: retainedSummary,
       processed_at: new Date().toISOString()
     };

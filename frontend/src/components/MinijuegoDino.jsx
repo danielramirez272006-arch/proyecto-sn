@@ -257,7 +257,7 @@ function playRetroSound(audioCtxRef, type, muted) {
   }
 }
 
-export function MinijuegoDino({ compact = false, initialCharacter = 'dino' }) {
+export function MinijuegoDino({ compact = false, initialCharacter = 'dino', onGameStart, onGameOver }) {
   const { esClaro, esMorado } = useTema();
   const canvasRef = useRef(null);
   const audioCtxRef = useRef(null);
@@ -315,6 +315,10 @@ export function MinijuegoDino({ compact = false, initialCharacter = 'dino' }) {
     })),
     spawnCooldown: 55
   });
+  const onGameStartRef = useRef(onGameStart);
+  const onGameOverRef = useRef(onGameOver);
+  onGameStartRef.current = onGameStart;
+  onGameOverRef.current = onGameOver;
 
   const guardarRecord = useCallback((nuevoRecord) => {
     setRecordUI(nuevoRecord);
@@ -349,6 +353,7 @@ export function MinijuegoDino({ compact = false, initialCharacter = 'dino' }) {
     g.spawnCooldown = 48;
     setPuntajeUI(0);
     setEstadoJuego('running');
+    onGameStartRef.current?.();
     playRetroSound(audioCtxRef, 'jump', silenciado);
   }, [silenciado]);
 
@@ -608,6 +613,7 @@ export function MinijuegoDino({ compact = false, initialCharacter = 'dino' }) {
           ) {
             g.status = 'gameover';
             setEstadoJuego('gameover');
+            onGameOverRef.current?.(g.score);
             playRetroSound(audioCtxRef, 'hit', silenciado);
             if (g.score > g.highScore) {
               g.highScore = g.score;

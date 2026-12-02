@@ -1,13 +1,78 @@
-import React from 'react';
-import { Gamepad2, Sparkles, WifiOff, Zap, ShieldCheck } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Gamepad2, Sparkles, WifiOff, Zap, ShieldCheck, Coins } from 'lucide-react';
 import { PageWrapper } from '../components/PageWrapper';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { MinijuegoDino } from '../components/MinijuegoDino';
 import { useTema } from '../context/TemaContext';
+import { useSesion } from '../context/SesionContext';
+import { api } from '../shared/services/api-client';
 
 export function MinijuegoPage() {
   const { esClaro, esMorado } = useTema();
+  const { isLoggedIn } = useSesion();
+  const runTokenRef = useRef(null);
+  const [balance, setBalance] = useState(null);
+  const [rewardMessage, setRewardMessage] = useState('');
+  const [rewards, setRewards] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    if (isLoggedIn) {
+      api.get('/rewards/catalog', { silent: true })
+        .then((result) => {
+          if (!active) return;
+          setBalance(Number(result?.balance || 0));
+          setRewards(Array.isArray(result?.rewards) ? result.rewards : []);
+        })
+        .catch(() => { if (active) setBalance(null); });
+    } else {
+      setBalance(null);
+      setRewards([]);
+      runTokenRef.current = null;
+    }
+    return () => { active = false; };
+  }, [isLoggedIn]);
+
+  const iniciarPartida = useCallback(async () => {
+    runTokenRef.current = null;
+    setRewardMessage(isLoggedIn ? 'Partida iniciada: alcanza 100 puntos y juega al menos 10 segundos.' : 'Inicia sesión para guardar Huellitas en tu cuenta.');
+    if (!isLoggedIn) return;
+    try {
+      const result = await api.post('/rewards/game/start', {}, { silent: true });
+      runTokenRef.current = result?.run_token || null;
+    } catch {
+      setRewardMessage('No pudimos conectar con recompensas. Puedes jugar de todas formas.');
+    }
+  }, [isLoggedIn]);
+
+  const terminarPartida = useCallback(async (score) => {
+    const runToken = runTokenRef.current;
+    runTokenRef.current = null;
+    if (!runToken) {
+      if (isLoggedIn) setRewardMessage('No se pudo validar esta partida para las Huellitas. Inicia otra con conexión.');
+      return;
+    }
+    try {
+      const result = await api.post('/rewards/game/claim', { run_token: runToken, score }, { silent: true });
+      setBalance(Number(result?.balance || 0));
+      setRewardMessage(result?.message || 'Recompensa actualizada.');
+    } catch (err) {
+      setRewardMessage(err?.message || 'No pudimos actualizar tu recompensa.');
+    }
+  }, [isLoggedIn]);
+
+  const canjearPremio = useCallback(async (rewardCode) => {
+    try {
+      const result = await api.post('/rewards/redeem', { reward_code: rewardCode }, { silent: true });
+      setBalance(Number(result?.balance || 0));
+      const catalog = await api.get('/rewards/catalog', { silent: true });
+      setRewards(Array.isArray(catalog?.rewards) ? catalog.rewards : []);
+      setRewardMessage(result?.message || 'Premio actualizado.');
+    } catch (err) {
+      setRewardMessage(err?.message || 'No pudimos canjear el premio.');
+    }
+  }, []);
 
   return (
     <PageWrapper>
@@ -50,7 +115,35 @@ export function MinijuegoPage() {
                 : 'bg-[#111827] border-white/10'
           }`}
         >
-          <MinijuegoDino />
+          <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Coins className="h-4 w-4 text-amber-500" />
+              <span>{'Huellitas ' + (balance === null ? (isLoggedIn ? '—' : '• inicia sesión para acumular') : '• ' + balance)}</span>
+            </div>
+            <p className="text-xs opacity-70">
+              {rewardMessage || (isLoggedIn ? 'Gana 10 Huellitas una vez al día con una partida de 100 puntos.' : 'Juega sin cuenta; inicia sesión para recibir recompensas.')}
+            </p>
+          </div>
+          {isLoggedIn && rewards.map((reward) => (
+            <div key={reward.code} className="mb-5 flex flex-col gap-3 rounded-2xl border border-amber-300/60 bg-amber-50/70 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-amber-300/20 dark:bg-amber-950/20">
+              <div className="flex items-start gap-3">
+                <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
+                <div>
+                  <p className="text-sm font-bold">{reward.name}</p>
+                  <p className="text-xs opacity-70">{reward.description} · {reward.cost} Huellitas</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => canjearPremio(reward.code)}
+                disabled={reward.unlocked || balance < reward.cost}
+                className="rounded-xl bg-[#501228] px-4 py-2 text-xs font-bold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {reward.unlocked ? 'Desbloqueada' : balance < reward.cost ? 'Aún no alcanza' : 'Canjear'}
+              </button>
+            </div>
+          ))}
+          <MinijuegoDino onGameStart={iniciarPartida} onGameOver={terminarPartida} />
         </Card>
 
         {/* Tarjetas informativas de mecánicas */}

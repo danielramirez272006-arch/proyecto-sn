@@ -116,7 +116,7 @@ export function SelectorIdioma({
               role="radio"
               aria-checked={activo}
               onClick={() => seleccionar(item.codigo)}
-              className={`flex items-center justify-between px-3 py-2.5 rounded-xl border text-left transition-all ${
+              className={`synodos-a11y-language-card flex items-center justify-between px-3 py-2.5 rounded-xl border text-left transition-all ${
                 activo
                   ? 'bg-[#501228] text-white border-[#F27B91]/60 shadow-sm font-bold'
                   : esClaro
@@ -129,7 +129,7 @@ export function SelectorIdioma({
               <div className="min-w-0 pr-1">
                 <div className="flex items-center gap-1.5">
                   <span
-                    className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded ${
+                    className={`synodos-a11y-language-code text-[10px] font-black uppercase px-1.5 py-0.5 rounded ${
                       activo
                         ? 'bg-white/20 text-white'
                         : esClaro
@@ -139,9 +139,9 @@ export function SelectorIdioma({
                   >
                     {item.corto}
                   </span>
-                  <span className="text-xs font-semibold truncate">{item.nombreNativo}</span>
+                  <span className="synodos-a11y-language-name text-xs font-semibold truncate">{item.nombreNativo}</span>
                 </div>
-                <span className={`text-[10px] block truncate mt-0.5 ${activo ? 'text-white/80' : 'opacity-65'}`}>
+                <span className={`synodos-a11y-language-region text-[10px] block truncate mt-0.5 ${activo ? 'text-white/80' : 'opacity-65'}`}>
                   {item.region}
                 </span>
               </div>

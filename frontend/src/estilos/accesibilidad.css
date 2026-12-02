@@ -134,3 +134,54 @@
   outline: 3.5px solid #facc15 !important;
   outline-offset: 2px !important;
 }
+
+/* Evita que las reglas globales del tema dejen texto blanco sobre superficies claras
+   en el selector de idioma y los controles de escala del panel de accesibilidad. */
+.synodos-a11y-panel--light {
+  color: #111827 !important;
+}
+
+.synodos-a11y-panel--light h2,
+.synodos-a11y-panel--light h3,
+.synodos-a11y-panel--light .synodos-a11y-close {
+  color: #111827 !important;
+  -webkit-text-fill-color: #111827 !important;
+  opacity: 1 !important;
+}
+
+.synodos-a11y-panel--light .synodos-a11y-header-copy {
+  color: #334155 !important;
+  -webkit-text-fill-color: #334155 !important;
+  opacity: 1 !important;
+}
+
+.synodos-a11y-panel--light .synodos-a11y-copy,
+.synodos-a11y-panel--light .synodos-a11y-neutral-control {
+  color: #1e293b !important;
+  -webkit-text-fill-color: #1e293b !important;
+  opacity: 1 !important;
+}
+
+.synodos-a11y-panel--light .synodos-a11y-close svg {
+  color: #111827 !important;
+  stroke: #111827 !important;
+  opacity: 1 !important;
+}
+
+.synodos-a11y-panel--light .synodos-a11y-language-card:not([aria-checked='true']),
+.synodos-a11y-panel--light .synodos-a11y-scale-control:not([aria-pressed='true']) {
+  color: #1e293b !important;
+}
+
+.synodos-a11y-panel--light .synodos-a11y-language-card:not([aria-checked='true']) .synodos-a11y-language-code {
+  color: #334155 !important;
+}
+
+.synodos-a11y-panel--light .synodos-a11y-language-card:not([aria-checked='true']) .synodos-a11y-language-name {
+  color: #1e293b !important;
+}
+
+.synodos-a11y-panel--light .synodos-a11y-language-card:not([aria-checked='true']) .synodos-a11y-language-region {
+  color: #475569 !important;
+  opacity: 1 !important;
+}

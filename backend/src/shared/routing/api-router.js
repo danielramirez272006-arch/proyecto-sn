@@ -1014,6 +1014,7 @@ router.get('/social/share-card/:type/:id', async (req, res, next) => {
 
 router.use('/auth', require('../../modules/auth').authRoutes);
 router.use('/events', require('../../modules/events').eventsRoutes);
+router.use('/rewards', require('../../modules/game-rewards/game-rewards-routes'));
 router.use('/social', require('../../modules/social-dining').socialRoutes);
 router.use('/admin', require('../../modules/admin-control').adminRoutes);
 router.use('/concierge', require('../../modules/voice-ai-concierge').conciergeRoutes);

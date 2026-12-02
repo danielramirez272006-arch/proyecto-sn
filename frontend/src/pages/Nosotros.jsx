@@ -1,19 +1,21 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { MIEMBROS_EQUIPO } from '../data/equipo';
 import { RobinCat } from '../components/avatares/RobinCat';
 import { DeadpoolCat } from '../components/avatares/DeadpoolCat';
 import { ChatGptCat } from '../components/avatares/ChatGptCat';
+import { ArgosAvatar } from '../components/avatares/ArgosAvatar';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { PageWrapper } from '../components/PageWrapper';
-import { ShieldCheck, Heart, Sparkles, MapPin, Award, CheckCircle2, ArrowRight } from 'lucide-react';
+import { ShieldCheck, Heart, Sparkles, MapPin, Award, CheckCircle2, ArrowRight, Gamepad2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useIdioma } from '../context/IdiomaContext';
 
 export function Nosotros() {
   const { idioma, t } = useIdioma();
   const esIngles = idioma !== 'es';
+  const [moodArgosDemo, setMoodArgosDemo] = useState('emocionado');
   const renderAvatar = (tipoAvatar) => {
     switch (tipoAvatar) {
       case 'robin':
@@ -134,6 +136,75 @@ export function Nosotros() {
                 </div>
               </Card>
             ))}
+          </div>
+        </div>
+
+        {/* Mascota Oficial ARGOS — Tu compañero en Synodos */}
+        <div className="rounded-3xl bg-[#071927] border border-cyan-400/35 p-6 sm:p-8 text-white shadow-xl space-y-6">
+          <div className="flex flex-col lg:flex-row items-center justify-between gap-6">
+            <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
+              <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl bg-[#0B253A] border-2 border-cyan-400/45 flex items-center justify-center p-2 shrink-0 shadow-[0_0_30px_rgba(34,211,238,0.28)]">
+                <ArgosAvatar mood={moodArgosDemo} className="w-full h-full" size={116} conFondo={false} />
+              </div>
+
+              <div className="space-y-2.5 max-w-xl">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-400/15 border border-cyan-300/35 text-cyan-200 text-xs font-bold">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Mascota Oficial Synodos Pet OS</span>
+                </div>
+                <h2 className="font-serif text-2xl sm:text-3xl font-black tracking-tight text-cyan-50">
+                  ARGOS: Tu compañero en Synodos
+                </h2>
+                <p className="text-xs sm:text-sm text-cyan-100/80 leading-relaxed">
+                  Con 28 cm de estatura, antenas bioluminiscentes para detectar riesgos térmicos, alitas iridiscentes y su pañuelo oficial de Synodos, ARGOS conecta mascotas, tutores y veterinarias en toda la GAM.
+                </p>
+
+                {/* Selector interactivo de expresiones */}
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+                  {[
+                    { id: 'feliz', label: '😊 Feliz' },
+                    { id: 'emocionado', label: '🤩 Emocionado' },
+                    { id: 'curioso', label: '🤔 Curioso' },
+                    { id: 'dormilon', label: '😴 Dormilón' }
+                  ].map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setMoodArgosDemo(item.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        moodArgosDemo === item.id
+                          ? 'bg-cyan-400 text-[#071927] shadow-sm'
+                          : 'bg-white/10 text-cyan-100 hover:bg-white/20'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-2.5 shrink-0">
+              <Link to="/copiloto">
+                <Button variant="primary" icon={Sparkles}>
+                  Hablar con ARGOS
+                </Button>
+              </Link>
+              <Link to="/minijuego">
+                <Button variant="secondary" icon={Gamepad2}>
+                  Jugar con ARGOS
+                </Button>
+              </Link>
+            </div>
+          </div>
+
+          <div className="rounded-2xl overflow-hidden border border-cyan-400/25 bg-[#04101A]">
+            <img
+              src="/imagenes/argos-sheet.jpg"
+              alt="Hoja oficial de diseño de ARGOS — Vistas, expresiones, poses dinámicas y accesorios"
+              className="w-full h-auto block"
+              loading="lazy"
+            />
           </div>
         </div>
 

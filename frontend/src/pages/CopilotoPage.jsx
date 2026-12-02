@@ -27,8 +27,11 @@ import {
   Mic,
   MicOff,
   VolumeX,
-  Square
+  Square,
+  Eye,
+  X
 } from 'lucide-react';
+import { ArgosAvatar } from '../components/avatares/ArgosAvatar';
 import { useTelemetria } from '../hooks/useTelemetria';
 import { useSesion } from '../hooks/useSesion';
 import { useIdioma } from '../context/IdiomaContext';
@@ -85,6 +88,7 @@ export function CopilotoPage() {
   const [hablando, setHablando] = useState(false);
   const [escuchando, setEscuchando] = useState(false);
   const [chequeoAbierto, setChequeoAbierto] = useState(false);
+  const [fichaArgosAbierta, setFichaArgosAbierta] = useState(false);
   const [energia, setEnergia] = useState('Activo');
   const [apetito, setApetito] = useState('Normal');
   const [hidratacion, setHidratacion] = useState('Hidratado');
@@ -313,18 +317,21 @@ export function CopilotoPage() {
 
         <div className="max-w-[1100px] mx-auto px-4 sm:px-6 relative z-10">
           <div className="flex flex-col md:flex-row items-center md:items-start justify-between gap-6 text-center md:text-left">
-            {/* Avatar 3D de Bruno con Movimiento Flotante Continuo */}
+            {/* Avatar Expresivo de ARGOS con Movimiento Flotante Continuo */}
             <div className="flex flex-col sm:flex-row items-center gap-5">
               <motion.div
                 animate={{ y: [0, -6, 0] }}
-                transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-                className="relative"
+                transition={{ duration: 3.6, repeat: Infinity, ease: "easeInOut" }}
+                className="relative group cursor-pointer"
+                onClick={() => setFichaArgosAbierta(true)}
+                title="Haz clic para ver la hoja oficial de diseño de ARGOS"
               >
-                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl overflow-hidden border-2 border-[#F27B91]/40 shadow-2xl bg-[#111827]">
-                  <img
-                    src="/imagenes/copiloto-bruno.jpg"
-                    alt={t('copilotoExt.avatarAlt')}
-                    className="w-full h-full object-cover"
+                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl overflow-hidden border-2 border-cyan-400/50 shadow-[0_0_28px_rgba(34,211,238,0.28)] bg-[#071927] flex items-center justify-center p-1">
+                  <ArgosAvatar
+                    mood={escribiendo ? 'pensativo' : hablando ? 'emocionado' : escuchando ? 'curioso' : 'feliz'}
+                    className="w-full h-full"
+                    size={108}
+                    conFondo={false}
                   />
                 </div>
                 {/* Dot de estado en vivo */}
@@ -333,10 +340,20 @@ export function CopilotoPage() {
                 </span>
               </motion.div>
 
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FDF2F4] dark:bg-[#55152D]/30 text-[#501228] dark:text-[#F27B91] border border-[#F9E2E8] dark:border-[#55152D]/50 text-xs font-semibold">
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{t('copiloto.badge')}</span>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FDF2F4] dark:bg-[#55152D]/30 text-[#501228] dark:text-[#F27B91] border border-[#F9E2E8] dark:border-[#55152D]/50 text-xs font-semibold">
+                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{t('copiloto.badge')}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFichaArgosAbierta(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-400/35 text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Conoce a ARGOS</span>
+                  </button>
                 </div>
                 <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#E8EDF5] tracking-tight">
                   {t('copiloto.titulo')}
@@ -531,8 +548,8 @@ export function CopilotoPage() {
                       className={`flex gap-3 text-left ${esBruno ? 'justify-start' : 'justify-end'}`}
                     >
                       {esBruno && (
-                        <div className="w-8 h-8 rounded-xl bg-[#55152D] text-[#F27B91] border border-[#F27B91]/30 flex items-center justify-center shrink-0 shadow-xs">
-                          <Bot className="w-4 h-4" />
+                        <div className="w-9 h-9 rounded-2xl bg-[#071927] border border-cyan-400/35 flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
+                          <ArgosAvatar mood="feliz" className="w-8 h-8" size={32} conFondo={false} />
                         </div>
                       )}
 
@@ -604,8 +621,8 @@ export function CopilotoPage() {
                     animate={{ opacity: 1 }}
                     className="flex items-center gap-3 text-left"
                   >
-                    <div className="w-8 h-8 rounded-xl bg-[#55152D] text-[#F27B91] flex items-center justify-center shrink-0">
-                      <Bot className="w-4 h-4" />
+                    <div className="w-9 h-9 rounded-2xl bg-[#071927] border border-cyan-400/35 flex items-center justify-center shrink-0 overflow-hidden">
+                      <ArgosAvatar mood="pensativo" className="w-8 h-8" size={32} conFondo={false} />
                     </div>
                     <div className="p-3 rounded-2xl bg-[#162032] border border-white/10 flex items-center gap-1.5">
                       <motion.span
@@ -852,7 +869,7 @@ export function CopilotoPage() {
                   {/* Consejo Personalizado de Argos */}
                   <div className="p-4 rounded-2xl bg-[#162032] border border-white/10 space-y-2">
                     <div className="flex items-center gap-2 text-xs font-bold text-[#F27B91]">
-                      <Bot className="w-4 h-4" />
+                      <ArgosAvatar mood="curioso" className="w-6 h-6" size={24} conFondo={false} />
                       <span>{t('copilotoExt.recVetGam')}</span>
                     </div>
                     <p className="text-xs text-[#E8EDF5] leading-relaxed">
@@ -877,6 +894,56 @@ export function CopilotoPage() {
           )}
         </AnimatePresence>
       </section>
+
+      {/* Modal con la Hoja Oficial de Diseño de ARGOS */}
+      <AnimatePresence>
+        {fichaArgosAbierta && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setFichaArgosAbierta(false)}
+            className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.94, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-4xl w-full rounded-3xl bg-[#071927] border border-cyan-400/40 shadow-2xl overflow-hidden text-white"
+            >
+              <div className="px-5 py-3.5 border-b border-cyan-400/20 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <ArgosAvatar mood="emocionado" className="w-8 h-8" size={32} conFondo={false} />
+                  <div>
+                    <h3 className="font-serif font-bold text-base sm:text-lg text-cyan-100">
+                      ARGOS — Tu compañero en Synodos
+                    </h3>
+                    <p className="text-[11px] text-cyan-300/80">
+                      Hoja oficial de diseño: vistas 360°, 12 expresiones, 8 poses dinámicas y accesorios Pet-OS
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFichaArgosAbierta(false)}
+                  aria-label="Cerrar hoja de diseño de Argos"
+                  className="p-2 rounded-xl bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-3 sm:p-4 max-h-[80vh] overflow-y-auto">
+                <img
+                  src="/imagenes/argos-sheet.jpg"
+                  alt="Hoja oficial de diseño de ARGOS en Synodos Pet OS"
+                  className="w-full h-auto rounded-2xl border border-cyan-400/25"
+                />
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </PageWrapper>
   );
 }

@@ -12,6 +12,7 @@ import { Nosotros } from '../pages/Nosotros';
 import { TerminosCondiciones } from '../pages/TerminosCondiciones';
 import { Acceso } from '../pages/Acceso';
 import { Panel } from '../pages/Panel';
+import { MinijuegoPage } from '../pages/MinijuegoPage';
 
 /**
  * Enrutador directo de respuesta instantánea sin bloqueo de salida ni fallos de carga diferida.
@@ -27,6 +28,7 @@ export function AnimatedRoutes() {
         <Route path="/mapa" element={<MapaPage />} />
         <Route path="/terrazas" element={<TerrazasPage />} />
         <Route path="/copiloto" element={<CopilotoPage />} />
+        <Route path="/minijuego" element={<MinijuegoPage />} />
         <Route path="/nosotros" element={<Nosotros />} />
         <Route path="/terminos" element={<TerminosCondiciones />} />
         <Route path="/acceso" element={<Acceso />} />

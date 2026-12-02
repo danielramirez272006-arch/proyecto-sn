@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { CarnetDigital } from '../components/CarnetDigital';
 import { SelectorFotoMascota } from '../components/SelectorFotoMascota';
@@ -21,7 +21,6 @@ import {
   Thermometer,
   LogIn,
   UserPlus,
-  ArrowRight,
   Shield,
   User,
   Phone,
@@ -94,6 +93,25 @@ export function Acceso() {
   const [modalRecuperarAbierto, setModalRecuperarAbierto] = useState(false);
   const [cargando, setCargando] = useState(false);
 
+  // Soportar enlaces de recuperación enviados por Brevo (?reset_token=...&email=...)
+  useEffect(() => {
+    const searchStr = location.search || (typeof window !== 'undefined' ? window.location.search : '');
+    if (!searchStr) return;
+    const params = new URLSearchParams(searchStr);
+    const resetTokenParam = params.get('reset_token');
+    const emailParam = params.get('email');
+    if (resetTokenParam) {
+      setModo('recuperar');
+      setPasoRecuperacion(2);
+      setCodigoRecuperar(resetTokenParam);
+      if (emailParam) {
+        setCorreoRecuperar(emailParam);
+        setCorreoLogin(emailParam);
+      }
+      setExitoMensaje('Ingresa y confirma tu nueva contraseña para completar la recuperación.');
+    }
+  }, [location.search]);
+
   const redirigirSegunRol = (role) => {
     if (role === 'admin') {
       const destinoAdmin = rutaDestino && rutaDestino !== '/acceso' ? rutaDestino : '/panel';
@@ -159,8 +177,11 @@ export function Acceso() {
         setCargando(true);
         try {
           const res = await authService.forgotPassword({ email: correoRecuperar.trim() });
-          setExitoMensaje(res.message);
-          if (res.demoToken) {
+          setExitoMensaje(
+            res.message ||
+              'Si el correo está registrado, revisa tu bandeja de entrada para obtener el código temporal.'
+          );
+          if (!import.meta.env?.PROD && res.demoToken) {
             setCodigoRecuperar(res.demoToken);
           }
           setPasoRecuperacion(2);
@@ -282,25 +303,6 @@ export function Acceso() {
       } else {
         setErrorBackend(msg || t('accesoExt.errRegistroFallback'));
       }
-    }
-  };
-
-  const handleDemoUsuario = async (emailDemo, passwordDemo) => {
-    setErrorBackend('');
-    setExitoMensaje('');
-    setCargando(true);
-    try {
-      const data = await loginConBackend({ email: emailDemo, password: passwordDemo });
-      setExitoMensaje(t('accesoExt.okDemo'));
-      setTimeout(() => {
-        setCargando(false);
-        redirigirSegunRol(data?.user?.role || 'client');
-      }, 350);
-    } catch (err) {
-      setCargando(false);
-      setErrorBackend(
-        err?.message || t('accesoExt.errDemoFallback')
-      );
     }
   };
 
@@ -462,67 +464,6 @@ export function Acceso() {
                 esMorado={esMorado}
                 disabled={cargando}
               />
-            )}
-
-            {/* Acceso Rápido de Usuario Demo (solo usuarios normales, nunca admin) */}
-            {modo === 'login' && (
-              <div
-                className={`p-4 rounded-2xl border space-y-2.5 transition-colors ${
-                  esClaro
-                    ? 'bg-slate-50 border-slate-200/80'
-                    : esMorado
-                    ? 'bg-[#1F0E19] border-[#F27B91]/20'
-                    : 'bg-[#111827] border-white/10'
-                }`}
-              >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                    {t('accesoExt.pruebaRapida')}
-                  </span>
-                  <span className="text-[11px] text-slate-400 dark:text-slate-500">{t('accesoExt.conectadoExpress')}</span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    disabled={cargando}
-                    onClick={() => handleDemoUsuario('mariana.rojas@gotox.cr', 'GoToX2026!')}
-                    className={`flex items-center justify-between p-3 rounded-xl border text-xs font-semibold transition-all shadow-2xs group ${
-                      esClaro
-                        ? 'border-slate-200/80 bg-white hover:bg-[#FDF2F4] text-slate-700 hover:text-[#501228]'
-                        : esMorado
-                        ? 'border-[#F27B91]/25 bg-[#281320] hover:bg-[#38182B] text-[#FDF2F6] hover:text-white'
-                        : 'border-white/10 bg-[#162032] hover:bg-[#1E293B] text-[#E8EDF5] hover:text-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 gotox-radar-dot" />
-                      <span>{t('accesoExt.demoMariana')}</span>
-                    </div>
-                    <ArrowRight className="w-3.5 h-3.5 opacity-70 group-hover:opacity-100 transition-transform group-hover:translate-x-0.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={cargando}
-                    onClick={() => handleDemoUsuario('carlos@ejemplo.cr', 'Cliente2026!')}
-                    className={`flex items-center justify-between p-3 rounded-xl border text-xs font-semibold transition-all shadow-2xs group ${
-                      esClaro
-                        ? 'border-slate-200/80 bg-white hover:bg-[#FDF2F4] text-slate-700 hover:text-[#501228]'
-                        : esMorado
-                        ? 'border-[#F27B91]/25 bg-[#281320] hover:bg-[#38182B] text-[#FDF2F6] hover:text-white'
-                        : 'border-white/10 bg-[#162032] hover:bg-[#1E293B] text-[#E8EDF5] hover:text-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#501228] dark:bg-[#F27B91]" />
-                      <span>{t('accesoExt.demoCarlos')}</span>
-                    </div>
-                    <ArrowRight className="w-3.5 h-3.5 opacity-70 group-hover:opacity-100 transition-transform group-hover:translate-x-0.5" />
-                  </button>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {t('accesoExt.notaAdmins')}
-                </p>
-              </div>
             )}
 
             {/* Separador */}

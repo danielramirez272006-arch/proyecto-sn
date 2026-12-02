@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Mail, KeyRound, Lock, CheckCircle2, AlertTriangle } from 'lucide-react';
-import { api } from '../shared/services/api-client';
+import { authService } from '../shared/services/auth-service';
 import { Card } from './ui/Card';
 import { Input } from './ui/Input';
 import { Button } from './ui/Button';
@@ -14,6 +14,12 @@ export function ModalRecuperarClave({ abierto, correoInicial = '', onCerrar }) {
   const [error, setError] = useState('');
   const [mensaje, setMensaje] = useState('');
 
+  useEffect(() => {
+    if (abierto && correoInicial && !email) {
+      setEmail(correoInicial);
+    }
+  }, [abierto, correoInicial, email]);
+
   if (!abierto) return null;
 
   const handleSolicitarCodigo = async (e) => {
@@ -22,16 +28,20 @@ export function ModalRecuperarClave({ abierto, correoInicial = '', onCerrar }) {
     setMensaje('');
     setCargando(true);
     try {
-      const res = await api.post('/auth/forgot-password', { email: email.trim() });
-      if (res?.dev_reset_token) {
-        setToken(res.dev_reset_token);
-        setMensaje(`Código generado (entorno dev): ${res.dev_reset_token}`);
+      const res = await authService.forgotPassword({ email: email.trim() });
+      const isProd = Boolean(import.meta.env?.PROD);
+      if (!isProd && res?.demoToken) {
+        setToken(res.demoToken);
+        setMensaje(`Revisa tu correo. Código generado (entorno dev): ${res.demoToken}`);
       } else {
-        setMensaje(res?.message || 'Si el correo existe, recibirás tu código temporal.');
+        setMensaje(
+          res?.message ||
+            'Si el correo está registrado, recibirás instrucciones y tu código temporal en tu bandeja de entrada.'
+        );
       }
       setPaso(2);
     } catch (err) {
-      setError(err?.message || 'No se pudo procesar la solicitud.');
+      setError(err?.message || 'No se pudo conectar con el servidor para solicitar el código.');
     } finally {
       setCargando(false);
     }
@@ -41,21 +51,26 @@ export function ModalRecuperarClave({ abierto, correoInicial = '', onCerrar }) {
     e.preventDefault();
     setError('');
     setMensaje('');
+    if (String(newPassword || '').length < 8) {
+      setError('La nueva contraseña debe tener al menos 8 caracteres, incluyendo mayúscula, número y símbolo.');
+      return;
+    }
     setCargando(true);
     try {
-      await api.post('/auth/reset-password', {
+      const res = await authService.resetPassword({
         email: email.trim(),
         token: token.trim(),
         newPassword
       });
-      setMensaje('Contraseña actualizada con bcrypt. Ya puedes iniciar sesión.');
+      setMensaje(res?.message || 'Contraseña actualizada correctamente. Ya puedes iniciar sesión.');
       setTimeout(() => {
         onCerrar?.();
         setPaso(1);
+        setToken('');
         setNewPassword('');
       }, 1200);
     } catch (err) {
-      setError(err?.message || 'El código es inválido o expiró.');
+      setError(err?.message || 'El código es inválido, expiró o hubo un error de conexión.');
     } finally {
       setCargando(false);
     }
@@ -130,11 +145,12 @@ export function ModalRecuperarClave({ abierto, correoInicial = '', onCerrar }) {
               required
             />
             <Input
-              label="Nueva contraseña (mín. 6 caracteres)"
+              label="Nueva contraseña (mín. 8 caracteres)"
               type="password"
               icon={Lock}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
+              minLength={8}
               required
             />
             <div className="flex items-center justify-between pt-2">

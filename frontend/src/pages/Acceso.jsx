@@ -108,9 +108,10 @@ export function Acceso() {
         setCorreoRecuperar(emailParam);
         setCorreoLogin(emailParam);
       }
-      setExitoMensaje('Ingresa y confirma tu nueva contraseña para completar la recuperación.');
+      setExitoMensaje('Código cargado desde tu correo. Ingresa y confirma tu nueva contraseña para completar la recuperación.');
+      navigate('/acceso', { replace: true });
     }
-  }, [location.search]);
+  }, [location.search, navigate]);
 
   const redirigirSegunRol = (role) => {
     if (role === 'admin') {

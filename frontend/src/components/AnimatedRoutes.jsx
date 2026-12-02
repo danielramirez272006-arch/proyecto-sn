@@ -1,27 +1,40 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { LayoutPublico } from '../layouts/LayoutPublico';
 import { RutaPrivada } from './RutaPrivada';
 import { RutaAdmin } from './RutaAdmin';
 import { Home } from '../pages/Home';
-import { UsuarioPanel } from '../pages/UsuarioPanel';
-import { MapaPage } from '../pages/MapaPage';
-import { TerrazasPage } from '../pages/TerrazasPage';
-import { CopilotoPage } from '../pages/CopilotoPage';
-import { Nosotros } from '../pages/Nosotros';
-import { TerminosCondiciones } from '../pages/TerminosCondiciones';
-import { Acceso } from '../pages/Acceso';
-import { Panel } from '../pages/Panel';
-import { MinijuegoPage } from '../pages/MinijuegoPage';
+
+const UsuarioPanel = lazy(() => import('../pages/UsuarioPanel').then((m) => ({ default: m.UsuarioPanel })));
+const MapaPage = lazy(() => import('../pages/MapaPage').then((m) => ({ default: m.MapaPage })));
+const TerrazasPage = lazy(() => import('../pages/TerrazasPage').then((m) => ({ default: m.TerrazasPage })));
+const CopilotoPage = lazy(() => import('../pages/CopilotoPage').then((m) => ({ default: m.CopilotoPage })));
+const Nosotros = lazy(() => import('../pages/Nosotros').then((m) => ({ default: m.Nosotros })));
+const TerminosCondiciones = lazy(() => import('../pages/TerminosCondiciones').then((m) => ({ default: m.TerminosCondiciones })));
+const Acceso = lazy(() => import('../pages/Acceso').then((m) => ({ default: m.Acceso })));
+const Panel = lazy(() => import('../pages/Panel').then((m) => ({ default: m.Panel })));
+const MinijuegoPage = lazy(() => import('../pages/MinijuegoPage').then((m) => ({ default: m.MinijuegoPage })));
+
+function CargadorRuta() {
+  return (
+    <div className="min-h-[55vh] flex items-center justify-center p-6">
+      <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-current/15 bg-current/[0.04] text-sm font-medium opacity-80">
+        <span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
+        <span>Cargando módulo...</span>
+      </div>
+    </div>
+  );
+}
 
 /**
- * Enrutador directo de respuesta instantánea sin bloqueo de salida ni fallos de carga diferida.
+ * Enrutador con code-splitting por ruta para reducir el bundle inicial.
  */
 export function AnimatedRoutes() {
   const location = useLocation();
 
   return (
-    <Routes location={location}>
+    <Suspense fallback={<CargadorRuta />}>
+      <Routes location={location}>
       {/* Rutas Públicas de Synodos */}
       <Route element={<LayoutPublico />}>
         <Route path="/" element={<Home />} />
@@ -102,7 +115,8 @@ export function AnimatedRoutes() {
 
       {/* Redirección por defecto */}
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }
 

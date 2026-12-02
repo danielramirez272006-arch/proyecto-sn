@@ -330,6 +330,72 @@ async function queryGeminiSearchGrounding(
   ];
 }
 
+async function queryDeepSeekPetPolicyCheck(
+  place: any,
+  apiKey: string,
+  model: string,
+  timeoutMs: number
+): Promise<Array<Record<string, any>>> {
+  const endpoint = 'https://api.deepseek.com/chat/completions';
+  const prompt = [
+    `Evalúa si conoces una política pública explícita y verificable de admisión de mascotas para este restaurante exacto en Costa Rica:`,
+    `Nombre: "${place.name}"`,
+    `Dirección/Zona: "${place.address || place.canton || 'Costa Rica'}"`,
+    `Sitio web registrado: "${place.website || 'ninguno'}"`,
+    `Si conoces una declaración explícita real de esta sucursal exacta, respóndela en máximo 2 oraciones (especie, terraza, correa).`,
+    `Si no tienes certeza verificable de esta sucursal exacta, responde exactamente: SIN_DECLARACION.`,
+  ].join('\n');
+
+  const resp = await fetchWithRetry(
+    endpoint,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: model || 'deepseek-chat',
+        messages: [
+          {
+            role: 'system',
+            content:
+              'Eres un verificador estricto de políticas pet-friendly en Costa Rica. Nunca inventes políticas ni asumas que un local admite mascotas sin declaración explícita; si no hay certeza responde exactamente SIN_DECLARACION.',
+          },
+          { role: 'user', content: prompt },
+        ],
+        temperature: 0.1,
+        max_tokens: 220,
+      }),
+    },
+    Math.max(timeoutMs, 10000),
+    1
+  );
+
+  if (resp.status === 429) {
+    throw new QuotaExhaustedError('deepseek', 'Cuota de DeepSeek agotada (HTTP 429).');
+  }
+  if (!resp.ok) {
+    throw new Error(`DEEPSEEK_HTTP_${resp.status}`);
+  }
+
+  const data = await resp.json();
+  const text = String(data?.choices?.[0]?.message?.content || '').trim();
+  if (!text || /SIN_DECLARACION/i.test(text)) return [];
+
+  return [
+    {
+      source_type: 'authorized_review',
+      provider_name: 'deepseek_fallback',
+      source_url: place.website || null,
+      branch_name: place.name,
+      branch_address: place.address || place.canton || '',
+      text,
+      checked_at: new Date().toISOString(),
+    },
+  ];
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') {
     return new Response(JSON.stringify({ ok: false, error: 'METHOD_NOT_ALLOWED' }), {
@@ -389,6 +455,10 @@ Deno.serve(async (req: Request) => {
   const geminiApiKey = (Deno.env.get('GEMINI_API_KEY') || '').trim();
   const geminiModel = (Deno.env.get('GEMINI_MODEL') || 'gemini-3.1-flash-lite').trim();
   const enableGeminiSearch = Deno.env.get('PET_REVIEW_ENABLE_GEMINI_SEARCH') !== 'false' && Boolean(geminiApiKey);
+  const deepseekApiKey = (Deno.env.get('DEEPSEEK_API_KEY') || '').trim();
+  const deepseekModel = (Deno.env.get('DEEPSEEK_MODEL') || 'deepseek-chat').trim();
+  const enableDeepSeekFallback = Deno.env.get('PET_REVIEW_ENABLE_DEEPSEEK_FALLBACK') !== 'false' && Boolean(deepseekApiKey);
+  let geminiQuotaExhausted = false;
 
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false },
@@ -520,11 +590,29 @@ Deno.serve(async (req: Request) => {
         }
       }
 
-      // Fuente 2: Gemini Search Grounding (solo si está configurado y no hubo web oficial)
-      if (sources.length === 0 && enableGeminiSearch) {
+      // Fuente 2: Gemini Search Grounding (con respaldo automático a DeepSeek ante HTTP 429)
+      if (sources.length === 0 && enableGeminiSearch && !geminiQuotaExhausted) {
         try {
           const gSources = await queryGeminiSearchGrounding(place, geminiApiKey, geminiModel, timeoutMs);
           sources.push(...gSources);
+        } catch (err) {
+          if (err instanceof QuotaExhaustedError) {
+            if (enableDeepSeekFallback) {
+              geminiQuotaExhausted = true;
+            } else {
+              throw err;
+            }
+          } else {
+            summary.provider_failures += 1;
+          }
+        }
+      }
+
+      // Fuente 3 (Respaldo): DeepSeek si Gemini agotó cuota o no está configurado
+      if (sources.length === 0 && enableDeepSeekFallback && (geminiQuotaExhausted || !enableGeminiSearch)) {
+        try {
+          const dsSources = await queryDeepSeekPetPolicyCheck(place, deepseekApiKey, deepseekModel, timeoutMs);
+          sources.push(...dsSources);
         } catch (err) {
           if (err instanceof QuotaExhaustedError) throw err;
           summary.provider_failures += 1;

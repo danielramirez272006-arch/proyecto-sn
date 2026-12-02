@@ -32,10 +32,10 @@ export function MinijuegoPage() {
                 esClaro ? 'text-[#111827]' : esMorado ? 'text-[#FDF2F6]' : 'text-white'
               }`}
             >
-              Dino &amp; Perrito Runner
+              Argos, Dino &amp; Perrito Runner
             </h1>
             <p className="text-sm opacity-75 max-w-2xl">
-              Inspirado en el clásico dinosaurio de Google Chrome. Elige entre el T-Rex pixel-art original o el Perrito GAM, salta cactus, agáchate ante los pterodáctilos y supera tu récord local.
+              Inspirado en el clásico dinosaurio de Google Chrome. Corre y planea con ARGOS (tu compañero en Synodos), el T-Rex pixel-art original o el Perrito GAM; esquiva cactus y pterodáctilos y supera tu récord local.
             </p>
           </div>
         </div>

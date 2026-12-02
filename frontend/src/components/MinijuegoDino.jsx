@@ -124,6 +124,68 @@ const SPRITE_DOG_DUCK = [
   '..11.11..11.11..'
 ];
 
+// Sprites multicolor de ARGOS (1=cian, 2=antena dorada, 3=ala violeta/rosa, 4=pañuelo vino, 5=ojo oscuro, 6=brillo blanco, 7=cola neón)
+const SPRITE_ARGOS_RUN_1 = [
+  '......22....22..',
+  '.......1....1...',
+  '......11111111..',
+  '.....1165116511.',
+  '...331155115511.',
+  '..333.11111111..',
+  '77.33..444444...',
+  '777...11144111..',
+  '.777..1111111...',
+  '......11...11...',
+  '......11....11..'
+];
+
+const SPRITE_ARGOS_RUN_2 = [
+  '......22....22..',
+  '.......1....1...',
+  '......11111111..',
+  '.....1165116511.',
+  '....31155115511.',
+  '...33311111111..',
+  '77..33.444444...',
+  '777...11144111..',
+  '.777..1111111...',
+  '.......11.11....',
+  '........11.11...'
+];
+
+const SPRITE_ARGOS_DUCK = [
+  '................',
+  '........22...22.',
+  '....333..1...1..',
+  '77.3333.11111111',
+  '777.33.116511651',
+  '.777111144444111',
+  '....11.11..11.11'
+];
+
+const PALETA_ARGOS = {
+  '1': '#22D3EE',
+  '2': '#FACC15',
+  '3': '#E879F9',
+  '4': '#881337',
+  '5': '#0F172A',
+  '6': '#FFFFFF',
+  '7': '#38BDF8'
+};
+
+function drawArgosSprite(ctx, map, x, y, scale) {
+  for (let row = 0; row < map.length; row++) {
+    const line = map[row];
+    for (let col = 0; col < line.length; col++) {
+      const color = PALETA_ARGOS[line[col]];
+      if (color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.round(x + col * scale), Math.round(y + row * scale), scale, scale);
+      }
+    }
+  }
+}
+
 const SPRITE_PTERO_1 = [
   '....11..........',
   '...1111.........',
@@ -257,14 +319,14 @@ function playRetroSound(audioCtxRef, type, muted) {
   }
 }
 
-export function MinijuegoDino({ compact = false, initialCharacter = 'dino' }) {
+export function MinijuegoDino({ compact = false, initialCharacter = 'argos' }) {
   const { esClaro, esMorado } = useTema();
   const canvasRef = useRef(null);
   const audioCtxRef = useRef(null);
   const rafRef = useRef(null);
 
   const [estadoJuego, setEstadoJuego] = useState('idle'); // 'idle' | 'running' | 'paused' | 'gameover'
-  const [personaje, setPersonaje] = useState(initialCharacter); // 'dino' | 'perrito'
+  const [personaje, setPersonaje] = useState(initialCharacter); // 'argos' | 'dino' | 'perrito'
   const [silenciado, setSilenciado] = useState(false);
   const [puntajeUI, setPuntajeUI] = useState(0);
   const [recordUI, setRecordUI] = useState(() => {
@@ -581,8 +643,19 @@ export function MinijuegoDino({ compact = false, initialCharacter = 'dino' }) {
         // Mover obstáculos y evaluar colisión con hitbox justa
         const scale = 3;
         const isDuck = d.ducking && !d.jumping;
-        const playerW = personaje === 'perrito' ? 38 : isDuck ? 44 : 36;
-        const playerH = personaje === 'perrito' ? (isDuck ? 20 : 28) : isDuck ? 24 : 40;
+        const playerW = personaje === 'argos' ? 40 : personaje === 'perrito' ? 38 : isDuck ? 44 : 36;
+        const playerH =
+          personaje === 'argos'
+            ? isDuck
+              ? 21
+              : 32
+            : personaje === 'perrito'
+              ? isDuck
+                ? 20
+                : 28
+              : isDuck
+                ? 24
+                : 40;
         const playerX = d.x + 4;
         const playerY = groundY - playerH + d.y + 3;
 
@@ -712,10 +785,20 @@ export function MinijuegoDino({ compact = false, initialCharacter = 'dino' }) {
         }
       });
 
-      // Personaje (Dino clásico o Perrito GAM)
+      // Personaje (Argos, Dino clásico o Perrito GAM)
       const d = g.dino;
       const isDuck = d.ducking && !d.jumping;
-      if (personaje === 'perrito') {
+      if (personaje === 'argos') {
+        const spriteArgos = isDuck
+          ? SPRITE_ARGOS_DUCK
+          : d.jumping
+            ? SPRITE_ARGOS_RUN_1
+            : d.animFrame === 0
+              ? SPRITE_ARGOS_RUN_1
+              : SPRITE_ARGOS_RUN_2;
+        const spriteH = spriteArgos.length * 3;
+        drawArgosSprite(ctx, spriteArgos, d.x, groundY - spriteH + d.y, 3);
+      } else if (personaje === 'perrito') {
         const spriteDog = isDuck
           ? SPRITE_DOG_DUCK
           : d.jumping
@@ -808,6 +891,17 @@ export function MinijuegoDino({ compact = false, initialCharacter = 'dino' }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-xl p-1 border border-slate-200/80 dark:border-white/10 bg-slate-100/80 dark:bg-white/5 text-xs">
+            <button
+              type="button"
+              onClick={() => setPersonaje('argos')}
+              className={`px-3 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
+                personaje === 'argos'
+                  ? 'bg-cyan-600 text-white shadow-xs'
+                  : 'opacity-75 hover:opacity-100'
+              }`}
+            >
+              ✨ Argos
+            </button>
             <button
               type="button"
               onClick={() => setPersonaje('dino')}

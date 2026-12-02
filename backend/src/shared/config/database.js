@@ -330,6 +330,9 @@ async function runMigrations() {
   }
 
   for (const file of files) {
+    if (file.endsWith('.postgres.sql') && dialect !== 'postgres') {
+      continue;
+    }
     const fullPath = path.join(migrationsDir, file);
     let sql = fs.readFileSync(fullPath, 'utf8');
 

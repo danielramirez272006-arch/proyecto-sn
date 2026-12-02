@@ -46,6 +46,7 @@ router.get('/audit-logs', (req, res, next) => adminController.getAuditLogs(req, 
 // Gestión administrativa de usuarios y roles
 router.get('/users', (req, res, next) => adminController.listUsers(req, res, next));
 router.patch('/users/:id/role', (req, res, next) => adminController.updateUserRole(req, res, next));
+router.patch('/users/:id/status', (req, res, next) => adminController.updateUserStatus(req, res, next));
 
 // Verificación pet-friendly de establecimientos y automatización n8n
 router.put('/places/:id/pet-policy', (req, res, next) => adminController.upsertPlacePetPolicy(req, res, next));

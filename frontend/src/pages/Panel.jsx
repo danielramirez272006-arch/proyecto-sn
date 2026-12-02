@@ -176,7 +176,7 @@ export function Panel() {
             email: u.email,
             rolRaw: u.role,
             rol: mapRolLabel(u.role),
-            estado: u.role === 'guest' ? 'Eliminado' : 'Activo',
+            estado: u.suspended ? 'Suspendido' : u.role === 'guest' ? 'Eliminado' : 'Activo',
             sesion: u.id === usuario?.id ? 'En línea' : 'Registrado'
           }))
         );
@@ -383,8 +383,27 @@ export function Panel() {
     }
   };
 
-  const alternarEstadoUsuario = (userId) => {
-    setUsuarios(prev => prev.map(u => u.id === userId ? { ...u, estado: u.estado === 'Activo' ? 'Suspendido' : 'Activo' } : u));
+  const alternarEstadoUsuario = async (userId) => {
+    const previo = usuarios.find((u) => u.id === userId);
+    if (!previo) return;
+    const nuevoSuspendido = previo.estado === 'Activo';
+    const nuevoEstado = nuevoSuspendido ? 'Suspendido' : 'Activo';
+
+    setMensajeRolUsuario('');
+    setUsuarios((prev) => prev.map((u) => (u.id === userId ? { ...u, estado: nuevoEstado } : u)));
+
+    try {
+      await api.patch(`/admin/users/${encodeURIComponent(userId)}/status`, { suspended: nuevoSuspendido });
+      setMensajeRolUsuario(
+        nuevoSuspendido
+          ? `Cuenta suspendida en Supabase (${previo.email}). Sus sesiones activas fueron revocadas.`
+          : `Cuenta reactivada en Supabase (${previo.email}).`
+      );
+      setTimeout(() => setMensajeRolUsuario(''), 3500);
+    } catch (err) {
+      setUsuarios((prev) => prev.map((u) => (u.id === userId ? { ...u, estado: previo.estado } : u)));
+      setMensajeRolUsuario(err?.message || 'No se pudo actualizar el estado de la cuenta.');
+    }
   };
 
   const cambiarEstadoIncidencia = (incId, nuevoEstado) => {
@@ -399,21 +418,21 @@ export function Panel() {
   };
 
   return (
-    <PageWrapper>
-      <LayoutPanel tabs={tabsConfig} tabActiva={tabActiva} onTabChange={setTabActiva}>
-        <ModalConfirmarCierre
-          isOpen={modalConfirmacionAbierto}
-          onClose={() => setModalConfirmacionAbierto(false)}
-          onConfirmar={handleConfirmarSalida}
-          nombreUsuario={usuario?.nombre}
-        />
+    <LayoutPanel tabs={tabsConfig} tabActiva={tabActiva} onTabChange={setTabActiva}>
+      <ModalConfirmarCierre
+        isOpen={modalConfirmacionAbierto}
+        onClose={() => setModalConfirmacionAbierto(false)}
+        onConfirmar={handleConfirmarSalida}
+        nombreUsuario={usuario?.nombre}
+      />
 
-        <AnimacionCierreSesion
-          visible={animandoSalida}
-          nombreUsuario={usuario?.nombre}
-          onCompletado={handleCompletarSalida}
-        />
+      <AnimacionCierreSesion
+        visible={animandoSalida}
+        nombreUsuario={usuario?.nombre}
+        onCompletado={handleCompletarSalida}
+      />
 
+      <PageWrapper>
         <div className="space-y-6">
           {/* Banner Superior del Módulo Activo */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-2 border-b border-slate-200/60 dark:border-white/10">
@@ -766,8 +785,10 @@ export function Panel() {
                     <Td>
                       <button
                         type="button"
+                        disabled={u.id === usuario?.id}
+                        title={u.id === usuario?.id ? 'No puedes suspender tu propia cuenta administrativa' : 'Suspender o reactivar cuenta en Supabase'}
                         onClick={() => alternarEstadoUsuario(u.id)}
-                        className={`px-3 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                        className={`px-3 py-1 rounded-lg text-xs font-bold border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                           u.estado === 'Activo'
                             ? 'text-rose-400 border-rose-500/30 hover:bg-rose-500/10'
                             : 'text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10'
@@ -1385,8 +1406,8 @@ export function Panel() {
             </div>
           )}
         </div>
-      </LayoutPanel>
-    </PageWrapper>
+      </PageWrapper>
+    </LayoutPanel>
   );
 }
 export default Panel;

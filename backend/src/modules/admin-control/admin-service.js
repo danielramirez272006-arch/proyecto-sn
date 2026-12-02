@@ -107,12 +107,32 @@ class AdminService {
     }
 
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
-    return await query(
-      `SELECT id, name, email, role, gps_trust_score, created_at, updated_at
-       FROM users ${where}
-       ORDER BY created_at DESC`,
+    const rows = await query(
+      `SELECT u.id, u.name, u.email, u.role, u.gps_trust_score, u.created_at, u.updated_at, v.preferences_json
+       FROM users u
+       LEFT JOIN user_vaults v ON v.user_id = u.id
+       ${where.replace(/\brole\b/g, 'u.role').replace(/\bname\b/g, 'u.name').replace(/\bemail\b/g, 'u.email')}
+       ORDER BY u.created_at DESC`,
       params
     );
+    return (rows || []).map((u) => {
+      let prefs = {};
+      if (u.preferences_json) {
+        try {
+          prefs = typeof u.preferences_json === 'string' ? JSON.parse(u.preferences_json) : (u.preferences_json || {});
+        } catch {}
+      }
+      return {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        gps_trust_score: u.gps_trust_score,
+        suspended: Boolean(prefs.suspended),
+        created_at: u.created_at,
+        updated_at: u.updated_at,
+      };
+    });
   }
 
   async updateUserRole(targetUserId, newRole, actorUserId = null, req = null) {
@@ -157,6 +177,65 @@ class AdminService {
       [targetUserId]
     );
     return updated[0];
+  }
+
+  async updateUserStatus(targetUserId, suspended, actorUserId = null, req = null) {
+    const rows = await query('SELECT id, name, email, role FROM users WHERE id = ?', [targetUserId]);
+    if (!rows || rows.length === 0) {
+      throw new Error('USER_NOT_FOUND');
+    }
+    if (actorUserId && actorUserId === targetUserId && suspended) {
+      throw new Error('CANNOT_SUSPEND_SELF');
+    }
+
+    const vaultRows = await query('SELECT preferences_json FROM user_vaults WHERE user_id = ?', [targetUserId]).catch(() => []);
+    let prefs = {};
+    if (vaultRows?.[0]?.preferences_json) {
+      try {
+        prefs = typeof vaultRows[0].preferences_json === 'string'
+          ? JSON.parse(vaultRows[0].preferences_json)
+          : (vaultRows[0].preferences_json || {});
+      } catch {}
+    }
+
+    const isSuspended = Boolean(suspended);
+    prefs.suspended = isSuspended;
+    if (isSuspended) {
+      prefs.suspended_at = new Date().toISOString();
+    } else {
+      delete prefs.suspended_at;
+    }
+
+    if (vaultRows && vaultRows.length > 0) {
+      await execute(
+        'UPDATE user_vaults SET preferences_json = ? WHERE user_id = ?',
+        [JSON.stringify(prefs), targetUserId]
+      );
+    } else {
+      await execute(
+        `INSERT INTO user_vaults (user_id, preferences_json) VALUES (?, ?)`,
+        [targetUserId, JSON.stringify(prefs)]
+      );
+    }
+
+    if (isSuspended) {
+      await execute('UPDATE refresh_tokens SET revoked = TRUE WHERE user_id = ?', [targetUserId]).catch(() => {});
+      await revokeAllUserAccessTokens(targetUserId);
+    }
+
+    await auditService.record({
+      userId: actorUserId,
+      action: isSuspended ? 'USER_SUSPENDED' : 'USER_REACTIVATED',
+      resource: 'users',
+      resourceId: targetUserId,
+      details: { suspended: isSuspended, email: rows[0].email },
+      req,
+    });
+
+    return {
+      ...rows[0],
+      suspended: isSuspended,
+    };
   }
 }
 

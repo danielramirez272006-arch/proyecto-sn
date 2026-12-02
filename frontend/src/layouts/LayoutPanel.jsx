@@ -193,7 +193,7 @@ export function LayoutPanel({ children, tabs, tabActiva, onTabChange }) {
           ============================================================ */}
       <aside
         aria-label={t('navExt.barraAdminAria')}
-        className={`hidden md:flex fixed inset-y-0 left-0 z-40 flex-col justify-between shrink-0 border-r backdrop-blur-md shadow-xl will-change-[width] transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`hidden md:flex fixed inset-y-0 left-0 h-screen z-40 flex-col justify-between shrink-0 border-r backdrop-blur-md shadow-xl will-change-[width] transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           compacta ? 'w-20' : 'md:w-64 lg:w-72'
         } ${clasesTema.sidebar}`}
       >
@@ -476,7 +476,7 @@ export function LayoutPanel({ children, tabs, tabActiva, onTabChange }) {
       {/* DRAWER MÓVIL */}
       {sidebarMovilAbierto && (
         <div className="md:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex">
-          <div className={`w-72 h-full p-4 flex flex-col justify-between shadow-2xl animate-in slide-in-from-left duration-200 border-r ${clasesTema.sidebar}`}>
+          <div className={`w-72 h-full p-4 flex flex-col justify-between overflow-y-auto shadow-2xl animate-in slide-in-from-left duration-200 border-r ${clasesTema.sidebar}`}>
             <div className="space-y-4">
               <div className={`flex items-center justify-between pb-3 border-b ${clasesTema.cabeceraBorde}`}>
                 <span className={`font-serif font-bold text-sm ${clasesTema.textoMarca}`}>{t('navExt.centroMando')}</span>
@@ -598,7 +598,7 @@ export function LayoutPanel({ children, tabs, tabActiva, onTabChange }) {
       <main
         id="contenido-principal"
         tabIndex={-1}
-        className={`flex-1 p-4 sm:p-6 lg:p-8 overflow-x-hidden min-h-screen outline-none transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[padding] ${
+        className={`flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-x-hidden min-h-screen outline-none transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[padding] ${
           compacta ? 'md:pl-24' : 'md:pl-72 lg:pl-80'
         }`}
       >

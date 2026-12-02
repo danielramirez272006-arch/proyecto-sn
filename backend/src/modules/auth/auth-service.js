@@ -439,6 +439,11 @@ class AuthService {
     }
     const user = rows[0];
 
+    const { prefs: loginPrefs } = await this._loadVaultPreferences(user.id);
+    if (loginPrefs.suspended === true) {
+      throw new Error('ACCOUNT_SUSPENDED');
+    }
+
     if (String(user.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:')) {
       throw new Error('GOOGLE_ACCOUNT_NO_PASSWORD');
     }
@@ -722,6 +727,9 @@ class AuthService {
     if (rows && rows.length > 0) {
       user = rows[0];
       const { prefs } = await this._loadVaultPreferences(user.id);
+      if (prefs.suspended === true) {
+        throw new Error('ACCOUNT_SUSPENDED');
+      }
       if (prefs.google_sub && gUser.sub && String(prefs.google_sub) !== String(gUser.sub)) {
         throw new Error('GOOGLE_ACCOUNT_MISMATCH');
       }

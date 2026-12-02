@@ -1,6 +1,6 @@
 const authService = require('./auth-service');
 const env = require('../../shared/config/env-config');
-const { success, created, unauthorized, badRequest, conflict } = require('../../shared/utils/http-response');
+const { success, created, unauthorized, forbidden, badRequest, conflict } = require('../../shared/utils/http-response');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REFRESH_COOKIE_NAME = 'sn_refresh_token';
@@ -43,6 +43,9 @@ class AuthController {
       setRefreshCookie(res, result.refresh_token);
       return success(res, result);
     } catch (err) {
+      if (err.message === 'ACCOUNT_SUSPENDED') {
+        return forbidden(res, 'Tu cuenta se encuentra suspendida por un administrador.');
+      }
       if (err.message === 'GOOGLE_ACCOUNT_NO_PASSWORD') {
         return unauthorized(
           res,
@@ -65,6 +68,9 @@ class AuthController {
       setRefreshCookie(res, result.refresh_token);
       return success(res, result);
     } catch (err) {
+      if (err.message === 'ACCOUNT_SUSPENDED') {
+        return forbidden(res, 'Tu cuenta se encuentra suspendida por un administrador.');
+      }
       if (err.message === 'GOOGLE_OAUTH_NOT_CONFIGURED') {
         return res.status(503).json({
           ok: false,

@@ -203,6 +203,30 @@ class AdminController {
     }
   }
 
+  async updateUserStatus(req, res, next) {
+    try {
+      const { suspended } = req.body || {};
+      if (typeof suspended !== 'boolean') {
+        return badRequest(res, 'El campo suspended (boolean) es requerido');
+      }
+      const updated = await adminService.updateUserStatus(
+        req.params.id,
+        suspended,
+        req.user?.id || null,
+        req
+      );
+      return success(res, { user: updated });
+    } catch (err) {
+      if (err.message === 'CANNOT_SUSPEND_SELF') {
+        return badRequest(res, 'No puedes suspender tu propia cuenta administrativa');
+      }
+      if (err.message === 'USER_NOT_FOUND') {
+        return notFound(res, 'Usuario no encontrado');
+      }
+      next(err);
+    }
+  }
+
   async upsertPlacePetPolicy(req, res, next) {
     try {
       const result = await petVerificationService.upsertPetPolicy(

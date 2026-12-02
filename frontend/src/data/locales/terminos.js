@@ -68,7 +68,7 @@ export const LOCALES_TERMINOS = {
           puntos: [
             'Datos que podemos tratar: nombre, correo y contraseña de tu cuenta; datos de tu mascota (nombre, raza, peso, microchip) si los registras; favoritos y planes que guardas; y tu ubicación aproximada solo si activas la geolocalización.',
             'Finalidades: iniciar sesión, mostrar tu perfil y carnet digital, buscar lugares compatibles cerca de ti, y mejorar la seguridad del servicio. No vendemos tus datos ni los usamos para publicidad.',
-            'Tu contraseña se almacena con derivación criptográfica PBKDF2 y sal aleatoria; nunca en texto plano.',
+            'Tu contraseña se almacena con Bcrypt (factor 12) + Pepper HMAC-SHA256 y sal aleatoria; nunca en texto plano.',
             'Si activas la geolocalización, las coordenadas se envían a nuestro servidor y se usan para consultar a los proveedores de lugares (ver cláusula 05). Si no la activas, usamos el centro del Gran Área Metropolitana.',
             'Derechos: según la Ley N° 8968 puedes solicitar acceso, rectificación y supresión de tus datos y revocar tu consentimiento en cualquier momento. Para los datos guardados solo en tu navegador puedes ejercer la supresión tú mismo con el botón «Borrar mis datos locales».',
             'Las fotografías subidas pasan por un filtro que elimina los metadatos EXIF (incluida la ubicación GPS de la cámara) antes de guardarse.',
@@ -229,7 +229,7 @@ export const LOCALES_TERMINOS = {
           puntos: [
             'Data processed: name, email, password hash; optional pet fields (name, breed, weight, microchip); saved favorites and plans; and approximate location only if geolocation is enabled.',
             'Purposes: authentication, digital pet ID card, nearby venue search, and security. We never sell personal data or serve third-party ad tracking.',
-            'Passwords are stored with salted PBKDF2 cryptographic derivation and never in plaintext.',
+            'Passwords are stored with salted Bcrypt (cost 12) + HMAC-SHA256 Pepper and never in plaintext.',
             'When geolocation is enabled, coordinates are sent to query nearby place providers (see Clause 05); when disabled, the GAM center coordinate is used.',
             'Under Law No. 8968, you can request access, correction, erasure, or consent revocation anytime, or erase browser-stored data directly via "Delete my local data".',
             'Uploaded images pass through EXIF metadata scrubbing (removing GPS camera tags) prior to storage.',

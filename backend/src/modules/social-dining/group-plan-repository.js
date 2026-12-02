@@ -1,4 +1,4 @@
-const { query, execute, transaction } = require('../../shared/config/database');
+const { query, execute, transaction, getDialect } = require('../../shared/config/database');
 
 class GroupPlanRepository {
   async findByCode(code) {
@@ -240,6 +240,10 @@ class GroupPlanRepository {
       if (!plans || plans.length === 0) throw new Error('PLAN_NOT_FOUND');
       const plan = plans[0];
 
+      if (String(plan.organizer_id) !== String(actorId)) {
+        throw new Error('UNAUTHORIZED_ORGANIZER');
+      }
+
       if (plan.revision !== expectedRevision) {
         const err = new Error('STALE_REVISION_CONFLICT');
         err.currentRevision = plan.revision;
@@ -331,6 +335,34 @@ class GroupPlanRepository {
       );
 
       return { ok: true, planId, new_revision: nextRev, new_option_id: newOptionId };
+    });
+  }
+
+  async rejectProposal(planId, proposalId, actorId) {
+    const lockClause = ['postgres', 'mysql'].includes(getDialect()) ? ' FOR UPDATE' : '';
+    return await transaction(async (tx) => {
+      const plans = await tx.query(
+        `SELECT organizer_id FROM plans WHERE id = ?${lockClause}`,
+        [planId]
+      );
+      if (!plans || plans.length === 0) throw new Error('PLAN_NOT_FOUND');
+      if (String(plans[0].organizer_id) !== String(actorId)) {
+        throw new Error('UNAUTHORIZED_ORGANIZER');
+      }
+
+      const proposals = await tx.query(
+        `SELECT id, status FROM plan_proposals WHERE id = ? AND plan_id = ?${lockClause}`,
+        [proposalId, planId]
+      );
+      if (!proposals || proposals.length === 0) throw new Error('PROPOSAL_NOT_FOUND');
+      if (proposals[0].status !== 'pending') throw new Error('PROPOSAL_ALREADY_PROCESSED');
+
+      await tx.execute(
+        `UPDATE plan_proposals SET status = 'rejected', updated_at = CURRENT_TIMESTAMP
+         WHERE id = ? AND plan_id = ? AND status = 'pending'`,
+        [proposalId, planId]
+      );
+      return { ok: true, status: 'rejected' };
     });
   }
 

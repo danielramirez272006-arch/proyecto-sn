@@ -17,7 +17,7 @@ class GroupPlanController {
       const { title, budget_crc, options } = req.body;
       if (!title) return badRequest(res, 'El título del plan es requerido');
 
-      const organizerId = req.user ? req.user.id : 'usr_organizer_1';
+      const organizerId = req.user.id;
       const result = await groupPlanService.createPlan({ title, budget_crc, options }, organizerId);
       return created(res, result);
     } catch (err) {
@@ -65,7 +65,7 @@ class GroupPlanController {
       const { selected_option_id } = req.body;
       if (!selected_option_id) return badRequest(res, 'selected_option_id es requerido para confirmar el plan');
 
-      const organizerId = req.user ? req.user.id : 'usr_organizer_1';
+      const organizerId = req.user.id;
       const result = await groupPlanService.confirmPlan(req.params.code, organizerId, selected_option_id);
       return success(res, result);
     } catch (err) {
@@ -84,7 +84,7 @@ class GroupPlanController {
         return badRequest(res, "expected_revision numérico es requerido para aceptar una propuesta");
       }
 
-      const actorId = req.user ? req.user.id : 'usr_organizer_1';
+      const actorId = req.user.id;
       const result = await groupPlanService.handleProposalDecision(
         req.params.code,
         req.params.id,
@@ -94,6 +94,7 @@ class GroupPlanController {
       );
       return success(res, result);
     } catch (err) {
+      if (err.message === 'UNAUTHORIZED_ORGANIZER') return forbidden(res, 'Solo el organizador puede decidir esta propuesta');
       if (err.message === 'STALE_REVISION_CONFLICT') {
         return conflict(res, 'Conflicto: La propuesta se calculó sobre una versión previa y el plan ya cambió.', {
           current_revision: err.currentRevision
@@ -105,7 +106,7 @@ class GroupPlanController {
 
   async updateManual(req, res, next) {
     try {
-      const organizerId = req.user ? req.user.id : 'usr_organizer_1';
+      const organizerId = req.user.id;
       const result = await groupPlanService.editPlan(req.params.code, organizerId, req.body);
       return success(res, result);
     } catch (err) {

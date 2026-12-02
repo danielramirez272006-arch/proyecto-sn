@@ -1,4 +1,5 @@
-const { query, execute } = require('../../shared/config/database');
+const { query, execute, transaction } = require('../../shared/config/database');
+const { revokeAllUserAccessTokens } = require('../../shared/middlewares/auth-role-guard');
 const placesRepository = require('../places/places-repository');
 const eventsService = require('../events/events-service');
 const auditService = require('../../shared/audit/audit-service');
@@ -130,10 +131,17 @@ class AdminService {
       throw new Error('CANNOT_DEMOTE_SELF');
     }
 
-    await execute(
-      'UPDATE users SET role = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-      [cleanRole, targetUserId]
-    );
+    await transaction(async (tx) => {
+      await tx.execute(
+        'UPDATE users SET role = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        [cleanRole, targetUserId]
+      );
+      await tx.execute(
+        'UPDATE refresh_tokens SET revoked = TRUE WHERE user_id = ?',
+        [targetUserId]
+      );
+    });
+    await revokeAllUserAccessTokens(targetUserId);
 
     await auditService.record({
       userId: actorUserId,

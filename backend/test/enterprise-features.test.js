@@ -242,13 +242,14 @@ test('Suite Enterprise: Observabilidad, Transacciones, Seguridad y DeepSeek AI',
     assert.ok(statusRes.body.data.allowed_buckets.includes('receipts'));
 
     // 2. Subida de archivo válida (comprobante SINPE base64)
-    const base64Data = Buffer.from('comprobante-sinpe-costa-rica-2026').toString('base64');
+    const base64Data = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]).toString('base64');
     const uploadRes = await executeMockRequest('POST', '/api/storage/upload', {
+      headers: { authorization: `Bearer ${adminToken}` },
       body: {
         bucket: 'receipts',
-        file_name: 'sinpe_comprobante_506.png',
+        file_name: 'sinpe_comprobante_506.jpg',
         content_base64: base64Data,
-        content_type: 'image/png'
+        content_type: 'image/jpeg'
       }
     });
     assert.equal(uploadRes.status, 201);
@@ -258,6 +259,7 @@ test('Suite Enterprise: Observabilidad, Transacciones, Seguridad y DeepSeek AI',
 
     // 3. Rechazo de tipo MIME inválido
     const invalidMimeRes = await executeMockRequest('POST', '/api/storage/upload', {
+      headers: { authorization: `Bearer ${adminToken}` },
       body: {
         bucket: 'receipts',
         file_name: 'malware.exe',
@@ -267,6 +269,25 @@ test('Suite Enterprise: Observabilidad, Transacciones, Seguridad y DeepSeek AI',
     });
     assert.equal(invalidMimeRes.status, 400);
     assert.equal(invalidMimeRes.body.error.code, 'UNSUPPORTED_MEDIA_TYPE');
+
+    const supabaseClient = require('../src/shared/config/supabase-config');
+    const originalUpload = supabaseClient.uploadStorageFile;
+    const originalConsoleError = console.error;
+    supabaseClient.uploadStorageFile = async () => { throw new Error('private-storage-endpoint-token'); };
+    console.error = () => {};
+    let failedUpload;
+    try {
+      failedUpload = await executeMockRequest('POST', '/api/storage/upload', {
+        headers: { authorization: `Bearer ${adminToken}` },
+        body: { bucket: 'receipts', file_name: 'failure.jpg', content_base64: base64Data, content_type: 'image/jpeg' }
+      });
+    } finally {
+      supabaseClient.uploadStorageFile = originalUpload;
+      console.error = originalConsoleError;
+    }
+    assert.equal(failedUpload.status, 500);
+    assert.equal(failedUpload.body.error.message, 'No se pudo procesar el archivo. Intenta nuevamente.');
+    assert.doesNotMatch(JSON.stringify(failedUpload.body), /private-storage-endpoint-token/);
   });
 
   await suite.test('13. Receptor de Webhooks de Supabase y Retransmisión SSE (/api/webhooks/supabase)', async () => {

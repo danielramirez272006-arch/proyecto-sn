@@ -37,7 +37,7 @@ sn/
 │   │   ├── functions/pet-policy-review-batch/index.ts
 │   │   ├── migrations/20261127_pet_policy_review_cron.sql
 │   │   └── schema/
-│   └── test/                  # Suite automatizada (156/156 pruebas con node --test)
+│   └── test/                  # Suite automatizada (167/167 pruebas con node --test)
 ├── frontend/                  # Aplicación web React + Vite (3 temas visuales, Mapa GAM, Terrazas, Argos, Admin)
 ├── n8n/workflows/             # Workflows 01..03 conectados con Google Workspace
 ├── docs/                      # Contratos de API, arquitectura, matriz RBAC y diagramas ER
@@ -68,15 +68,19 @@ sn/
 
 ### 5. ✉️ Correo Transaccional Real con Brevo API v3 (`email-client.js`)
 - Envío nativo vía `POST https://api.brevo.com/v3/smtp/email` (sin dependencias pesadas y con respaldo local automático si no hay `BREVO_API_KEY`).
-- Integrado en **Recuperación de contraseña (`POST /api/auth/forgot-password`)** con **Plantilla Visual V2** en Brevo (logo y paleta oficial de Synodos, código temporal de 15 minutos y enlace directo `/acceso?reset_token=...`) y **Correo de bienvenida** en el registro (`POST /api/auth/register`).
+- Integrado en **Recuperación de contraseña (`POST /api/auth/forgot-password`)** con código alfanumérico `XXXX-XXXX` (sensible a mayúsculas, un solo token activo por usuario, bloqueo tras 5 intentos fallidos y rate limit por correo) y **Plantilla Visual V2** en Brevo (`BREVO_RESET_TEMPLATE_ID=1`, logo oficial, paleta Synodos y enlace directo `/acceso?reset_token=...`).
+- Incluye correos HTML diseñados (con preheader para Gmail y branding oficial) para **Bienvenida** (registro normal y Google), **Alerta de creación/cambio de contraseña** y **Comprobante de eliminación de cuenta (Ley N.º 8968)**.
 
-### 6. 🔐 Seguridad Endurecida y Cumplimiento Ley N.º 8968 (Costa Rica)
+### 6. 🔐 Autenticación Google, Contraseña en 1 Paso, Seguridad Endurecida y Ley N.º 8968
+- **Google Sign-In (`POST /api/auth/google` + `GET /api/auth/google/config`):** Verificación criptográfica **RS256 local** con Google JWKS (con respaldo `tokeninfo`), defensa **Anti-Replay**, validación de avatar `googleusercontent.com`, persistencia de `google_sub` y `has_local_password` en `app_private.user_vaults`, y botón animado en `Acceso.jsx`.
+- **Contraseña en 1 paso y baja adaptativa:** `POST /api/auth/set-password` permite a usuarios de Google agregar una contraseña local desde `Perfil.jsx` sin clave previa; `POST /api/auth/delete-account` acepta `password`, `confirmEmail` o re-autenticación fuerte con `google_credential`.
 - **Contraseñas `v2p$` (`HMAC-SHA256` Pepper + `bcrypt` factor 12):** Validador de fortaleza, bloqueo de claves filtradas y actualización transparente de hashes antiguos al iniciar sesión.
 - **Sesiones y Esquema Privado:** Refresh tokens en cookie `HttpOnly; SameSite=Strict` (+ `Secure` en producción), revocación inmediata de JWT (`jti`), esquema `app_private` bloqueado ante `anon`/`authenticated` y RPCs exclusivas de `service_role`.
-- **Defensas Activas OWASP:** Cabeceras CSP diferenciadas para `/api/*` y SPA, Anti-SSRF, Anti-Prototype Pollution, Anti-Prompt Injection, Firewall SQL en ORM, cadena de bloques hash inmutable (`audit/verify-chain`) y derecho al olvido (`DELETE /api/client/account`).
+- **Defensas Activas OWASP:** Cabeceras CSP/COOP (`same-origin-allow-popups` para Google GIS), webhook de Supabase con secreto obligatorio en producción y comparación `timingSafeEqual`, Anti-SSRF, Anti-Prototype Pollution, Anti-Prompt Injection, Firewall SQL en ORM y cadena de bloques hash inmutable (`audit/verify-chain`).
 
-### 7. 🤖 Hub de 8 Agentes de IA (`/api/agents`) y Workflows n8n (`n8n/workflows/`)
-- **8 Agentes con RBAC y redacción PII** en `ai_interaction_logs`: `bruno-concierge`, `video-analyzer`, `auto-tagger`, `propose-alternative`, `daily-briefing`, `lost-pet-matcher`, `invoice-extractor` y `report-consensus`.
+### 7. 🧠 Copiloto Admin con DeepSeek Cloud (`Human-in-the-Loop`) y Hub de 8 Agentes
+- **Consola IA Administrativa (`/api/admin/ai/context`, `/query`, `/execute-action`):** **DeepSeek Cloud** (`deepseek-chat` / `deepseek-reasoner`) recibe un snapshot operativo real de Supabase encapsulado en `<operational_data>` (anti-prompt-injection) y propone acciones dentro de una lista blanca de **6 operaciones seguras** que requieren confirmación humana explícita (`confirmed: true`) y quedan auditadas en `audit_trail`.
+- **8 Agentes de IA (`/api/agents`) con RBAC y redacción PII** en `ai_interaction_logs`: `bruno-concierge`, `video-analyzer`, `auto-tagger`, `propose-alternative`, `daily-briefing`, `lost-pet-matcher`, `invoice-extractor` y `report-consensus`.
 - **3 Workflows en `n8n/workflows/`** integrados con Google Workspace (Calendar, Sheets, Docs, Drive y Gmail), preservando la confirmación directa de comercios (`POST /api/admin/pet-automation/confirmations`).
 
 ---
@@ -93,7 +97,7 @@ npm run dev
 
 ### 2. Comandos Útiles del Backend
 ```bash
-# Ejecutar toda la suite automatizada (156 pruebas)
+# Ejecutar toda la suite automatizada (167 pruebas)
 npm --prefix backend test
 
 # Verificar conexión y aplicar esquema en Supabase PostgreSQL
@@ -109,9 +113,11 @@ El repositorio incluye [`render.yaml`](render.yaml) para desplegar **Frontend co
 
 ---
 
-## 🧪 Suite de Pruebas Automatizadas (156 / 156 Passing)
+## 🧪 Suite de Pruebas Automatizadas (167 / 167 Passing)
 
 Ejecutada con `node --test`:
+- `backend/test/google-oauth.test.js` — Verificación RS256 local con Google JWKS, `google_sub`, `has_local_password`, anti-replay y baja Ley N.º 8968 con re-autenticación Google.
+- `backend/test/admin-ai-copilot.test.js` — RBAC admin en `/api/admin/ai/*`, snapshot operativo real, lista blanca de acciones, bloqueo de `system_instruction`/modelos no permitidos, confirmación humana (`confirmed: true`) y auditoría.
 - `backend/test/email-client-brevo.test.js` — Modo local de respaldo, envío a Brevo REST API v3, soporte de `templateId` + `params` y manejo de errores HTTP.
 - `backend/test/rag-module.test.js` — Base documental curada de Costa Rica, búsqueda acento-insensible, CRUD de documentos y reconciliación de acceso pet-friendly en el contexto de Argos.
 - `backend/test/pet-policy-hint-detection.test.js` — Reglas estrictas del etiquetador, sugerencias sin sobrescribir políticas confirmadas, verificación de sucursal, contradicciones y deduplicación.

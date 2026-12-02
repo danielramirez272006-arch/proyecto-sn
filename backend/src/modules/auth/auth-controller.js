@@ -255,18 +255,36 @@ class AuthController {
 
   async deleteAccount(req, res, next) {
     try {
-      const { password, confirmEmail, reason } = req.body || {};
-      if (!password && !confirmEmail) {
-        return badRequest(res, 'Debes confirmar tu contraseña o correo electrónico para eliminar tu cuenta.');
+      const { password, confirmEmail, google_credential, reason } = req.body || {};
+      if (!password && !confirmEmail && !google_credential) {
+        return badRequest(
+          res,
+          'Debes confirmar tu contraseña actual, tu correo electrónico o volver a autenticarte con Google para eliminar tu cuenta.'
+        );
       }
-      const result = await authService.deleteAccount(req.user.id, { password, confirmEmail, reason }, req);
+      const result = await authService.deleteAccount(
+        req.user.id,
+        { password, confirmEmail, googleCredential: google_credential, reason },
+        req
+      );
       return success(res, result);
     } catch (err) {
-      if (err.message === 'INVALID_CREDENTIALS') {
-        return unauthorized(res, 'La contraseña de confirmación es incorrecta.');
+      if (err.message === 'GOOGLE_REAUTH_REQUIRED') {
+        return badRequest(
+          res,
+          'Tu cuenta fue creada con Google y no tiene contraseña local. Confirma la eliminación con tu correo electrónico o iniciando sesión nuevamente con Google.'
+        );
       }
       if (err.message === 'INVALID_EMAIL_CONFIRMATION') {
         return unauthorized(res, 'El correo de confirmación no coincide con el correo de tu cuenta.');
+      }
+      if (
+        err.message === 'INVALID_CREDENTIALS' ||
+        err.message === 'GOOGLE_TOKEN_INVALID' ||
+        err.message === 'GOOGLE_TOKEN_REPLAYED' ||
+        err.message === 'GOOGLE_ACCOUNT_MISMATCH'
+      ) {
+        return unauthorized(res, 'La verificación de identidad para eliminar la cuenta es inválida o no coincide con tu sesión.');
       }
       if (err.message === 'USER_NOT_FOUND') {
         return badRequest(res, 'Cuenta no encontrada.');

@@ -29,8 +29,22 @@ function validateBody(rules = {}) {
         if (rule.enum && !rule.enum.includes(val)) {
           errors.push(`El campo "${field}" debe ser uno de los siguientes valores: [${rule.enum.join(', ')}].`);
         }
-        if (rule.min && typeof val === 'string' && val.length < rule.min) {
-          errors.push(`El campo "${field}" debe tener al menos ${rule.min} caracteres.`);
+        const minLength = rule.minLength ?? rule.min;
+        if (typeof val === 'string' && Number.isFinite(minLength) && val.length < minLength) {
+          errors.push(`El campo "${field}" debe tener al menos ${minLength} caracteres.`);
+        }
+        if (typeof val === 'string' && Number.isFinite(rule.maxLength) && val.length > rule.maxLength) {
+          errors.push(`El campo "${field}" no puede superar ${rule.maxLength} caracteres.`);
+        }
+        if (rule.pattern) {
+          const pattern = rule.pattern instanceof RegExp ? rule.pattern : new RegExp(String(rule.pattern));
+          pattern.lastIndex = 0;
+          if (typeof val !== 'string' || !pattern.test(val)) {
+            errors.push(rule.patternMessage || `El campo "${field}" tiene un formato no válido.`);
+          }
+        }
+        if (Object.prototype.hasOwnProperty.call(rule, 'equals') && val !== rule.equals) {
+          errors.push(rule.equalsMessage || `El campo "${field}" debe ser igual a ${String(rule.equals)}.`);
         }
       }
     }

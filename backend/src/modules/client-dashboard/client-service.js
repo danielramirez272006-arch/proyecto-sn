@@ -195,13 +195,16 @@ class ClientDashboardService {
         ? Number(vaultRow.expenses_total_crc)
         : memCached?.expenses_total_crc ?? realExpenses;
 
+    const isGoogleOnlyHash = String(userRecord?.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:');
     const isGoogleLinked =
       preferences.auth_provider === 'google' ||
+      preferences.auth_provider === 'hybrid' ||
+      Boolean(preferences.google_sub) ||
       Boolean(preferences.google_picture) ||
-      String(userRecord?.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:');
+      isGoogleOnlyHash;
     const hasPassword =
-      Boolean(preferences.has_local_password) ||
-      (!String(userRecord?.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:') && !isGoogleLinked);
+      preferences.has_local_password === true ||
+      (!isGoogleOnlyHash && preferences.has_local_password !== false);
 
     const result = {
       user_id: userId,
@@ -214,7 +217,8 @@ class ClientDashboardService {
             phone: vaultRow?.phone || memCached?.user?.phone || '',
             zone: vaultRow?.zone || memCached?.user?.zone || 'San José, Costa Rica',
             authProvider: isGoogleLinked ? 'google' : 'local',
-            hasPassword
+            hasPassword,
+            has_local_password: hasPassword,
           }
         : memCached?.user || null,
       has_pet: hasPet,

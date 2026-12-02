@@ -124,5 +124,104 @@ describe('Google OAuth (Sign In With Google — ID Token)', () => {
     assert.equal(calledUrl, 'https://www.googleapis.com/oauth2/v3/certs');
     assert.equal(res.user.name, 'Ana JWKS');
     assert.equal(res.user.picture, 'https://lh3.googleusercontent.com/a/ana');
+    assert.equal(res.user.auth_provider, 'google');
+    assert.equal(res.user.has_local_password, false);
+    assert.equal(res.user.google_linked, true);
+  });
+
+  it('permite eliminar cuenta Google con re-autenticación de Google (Ley 8968) sin exigir contraseña local', async () => {
+    process.env.GOOGLE_CLIENT_ID = 'synodos-del.apps.googleusercontent.com';
+    const email = `google_del_${Date.now()}@gmail.com`;
+    const makeFetch = (sub, targetEmail) => async () => ({
+      ok: true,
+      json: async () => ({
+        aud: 'synodos-del.apps.googleusercontent.com',
+        iss: 'https://accounts.google.com',
+        email: targetEmail,
+        email_verified: 'true',
+        name: 'Carlos Google',
+        sub,
+        exp: String(Math.floor(Date.now() / 1000) + 3600),
+      }),
+    });
+
+    const created = await authService.loginWithGoogle({
+      credential: 'valid.google.jwt.token.create.del.123456',
+      fetchImpl: makeFetch('sub_del_1', email),
+    });
+    assert.equal(created.user.has_local_password, false);
+
+    // Sin google_credential ni contraseña válida -> exige re-autenticación con Google
+    await assert.rejects(
+      () => authService.deleteAccount(created.user.id, { password: 'clave_inventada' }),
+      /GOOGLE_REAUTH_REQUIRED/
+    );
+
+    // Con google_credential de otra cuenta -> bloqueado
+    await assert.rejects(
+      () => authService.deleteAccount(created.user.id, {
+        googleCredential: 'valid.google.jwt.token.other.user.123456',
+        fetchImpl: makeFetch('sub_other_999', 'otro@gmail.com'),
+      }),
+      /GOOGLE_ACCOUNT_MISMATCH/
+    );
+
+    // Con google_credential fresco de la misma cuenta -> elimina/anonimiza correctamente
+    const deleted = await authService.deleteAccount(created.user.id, {
+      googleCredential: 'valid.google.jwt.token.confirm.del.123456',
+      reason: 'Baja voluntaria Ley 8968',
+      fetchImpl: makeFetch('sub_del_1', email),
+    });
+    assert.equal(deleted.status, 'completed');
+    assert.ok(deleted.request_id);
+  });
+
+  it('set-password: cuenta Google agrega clave sin clave previa; luego exige currentPassword y rechaza claves débiles', async () => {
+    process.env.GOOGLE_CLIENT_ID = 'synodos-setpw.apps.googleusercontent.com';
+    const email = `google_setpw_${Date.now()}@gmail.com`;
+    const fetchOk = async () => ({
+      ok: true,
+      json: async () => ({
+        aud: 'synodos-setpw.apps.googleusercontent.com',
+        iss: 'https://accounts.google.com',
+        email,
+        email_verified: 'true',
+        name: 'Luisa Google',
+        sub: 'sub_setpw_1',
+        exp: String(Math.floor(Date.now() / 1000) + 3600),
+      }),
+    });
+
+    const created = await authService.loginWithGoogle({
+      credential: 'valid.google.jwt.token.setpw.1234567890',
+      fetchImpl: fetchOk,
+    });
+    assert.equal(created.user.has_local_password, false);
+
+    // Clave débil -> rechazada
+    await assert.rejects(
+      () => authService.setOrChangePassword(created.user.id, { newPassword: '12345678' }),
+      (err) => err.code === 'WEAK_PASSWORD'
+    );
+
+    // Primera clave sin currentPassword (cuenta solo Google)
+    const first = await authService.setOrChangePassword(created.user.id, { newPassword: 'Synodos#Pet2026x' });
+    assert.equal(first.updated, true);
+    assert.equal(first.has_local_password, true);
+
+    // Ahora ya tiene clave local: cambiar exige la actual
+    await assert.rejects(
+      () => authService.setOrChangePassword(created.user.id, { newPassword: 'OtraClave#Pet2027y', currentPassword: 'incorrecta' }),
+      /INVALID_CURRENT_PASSWORD/
+    );
+    const changed = await authService.setOrChangePassword(created.user.id, {
+      newPassword: 'OtraClave#Pet2027y',
+      currentPassword: 'Synodos#Pet2026x',
+    });
+    assert.equal(changed.updated, true);
+
+    // Login con correo y la nueva clave funciona
+    const login = await authService.login(email, 'OtraClave#Pet2027y');
+    assert.equal(login.user.id, created.user.id);
   });
 });

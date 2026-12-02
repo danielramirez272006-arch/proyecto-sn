@@ -1,4 +1,4 @@
-const { query, execute } = require('../../shared/config/database');
+const { initDatabase, query, execute, transaction, getDialect } = require('../../shared/config/database');
 
 class OutboxRepository {
   async enqueue({ recipient, type, payload, idempotencyKey }) {
@@ -26,28 +26,31 @@ class OutboxRepository {
   }
 
   async claimPendingBatch(limit = 10, leaseSeconds = 60) {
+    await initDatabase();
     const now = new Date();
     const leaseUntil = new Date(now.getTime() + leaseSeconds * 1000).toISOString().slice(0, 19).replace('T', ' ');
+    const supportsSkipLocked = ['postgres', 'mysql'].includes(getDialect());
+    const rows = await transaction(async (tx) => {
+      const lockClause = supportsSkipLocked ? ' FOR UPDATE SKIP LOCKED' : '';
+      const candidates = await tx.query(`
+        SELECT * FROM notification_outbox
+        WHERE (status = 'pending' OR (status = 'processing' AND locked_until < CURRENT_TIMESTAMP))
+          AND next_attempt_at <= CURRENT_TIMESTAMP
+          AND attempts < max_attempts
+        ORDER BY created_at ASC
+        LIMIT ?${lockClause}
+      `, [limit]);
 
-    // Seleccionar candidatos
-    const rows = await query(`
-      SELECT * FROM notification_outbox 
-      WHERE (status = 'pending' OR (status = 'processing' AND locked_until < CURRENT_TIMESTAMP))
-        AND next_attempt_at <= CURRENT_TIMESTAMP
-        AND attempts < max_attempts
-      LIMIT ?
-    `, [limit]);
+      for (const item of candidates) {
+        await tx.execute(
+          "UPDATE notification_outbox SET status = 'processing', locked_until = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+          [leaseUntil, item.id]
+        );
+      }
+      return candidates;
+    });
 
     if (!rows || rows.length === 0) return [];
-
-    const ids = rows.map(r => r.id);
-    for (const id of ids) {
-      await execute(
-        "UPDATE notification_outbox SET status = 'processing', locked_until = ? WHERE id = ?",
-        [leaseUntil, id]
-      );
-    }
-
     return rows.map(r => {
       let p = {};
       try { p = JSON.parse(r.payload); } catch {}

@@ -1,14 +1,15 @@
 const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const env = require('../../shared/config/env-config');
-const { query, execute } = require('../../shared/config/database');
+const { query, execute, transaction, getDialect } = require('../../shared/config/database');
 const {
   generateToken,
   generateRefreshToken,
   verifyToken,
   getPermissionsForRole,
   revokeAccessToken,
-  revokeAllUserAccessTokens
+  revokeAllUserAccessTokens,
+  isUserAccessTokenRevoked
 } = require('../../shared/middlewares/auth-role-guard');
 const auditService = require('../../shared/audit/audit-service');
 const emailClient = require('../../shared/clients/email-client');
@@ -356,20 +357,26 @@ class AuthService {
         } catch {}
       }
 
+      const isGoogleOnlyHash = String(passwordHash).startsWith('GOOGLE_OAUTH_ONLY:');
       const isGoogleLinked =
         prefs.auth_provider === 'google' ||
+        prefs.auth_provider === 'hybrid' ||
+        Boolean(prefs.google_sub) ||
         Boolean(prefs.google_picture) ||
-        String(passwordHash).startsWith('GOOGLE_OAUTH_ONLY:');
-      const hasPassword =
-        Boolean(prefs.has_local_password) ||
-        (!String(passwordHash).startsWith('GOOGLE_OAUTH_ONLY:') && !isGoogleLinked);
+        isGoogleOnlyHash;
+      const hasLocalPassword =
+        prefs.has_local_password === true ||
+        (!isGoogleOnlyHash && prefs.has_local_password !== false);
 
       return {
         phone: vault?.phone || null,
         zone: vault?.zone || 'San José, Costa Rica',
         picture: prefs.google_picture || null,
+        auth_provider: prefs.auth_provider || (isGoogleOnlyHash ? 'google' : 'email'),
         authProvider: isGoogleLinked ? 'google' : 'local',
-        hasPassword,
+        has_local_password: hasLocalPassword,
+        hasPassword: hasLocalPassword,
+        google_linked: isGoogleLinked,
         hasPet: vault ? Boolean(vault.has_pet) : Boolean(primaryPet),
         pets: petRows || [],
         pet: primaryPet
@@ -394,8 +401,12 @@ class AuthService {
       return {
         phone: null,
         zone: 'San José, Costa Rica',
+        picture: null,
+        auth_provider: 'email',
         authProvider: 'local',
+        has_local_password: true,
         hasPassword: true,
+        google_linked: false,
         hasPet: false,
         pets: [],
         pet: null
@@ -629,31 +640,68 @@ class AuthService {
     };
   }
 
-  async _saveGooglePictureToVault(userId, pictureUrl, isNewUser = false) {
+  async _loadVaultPreferences(userId) {
     try {
-      await this._ensurePetPhotoColumn();
       const rows = await query('SELECT preferences_json FROM user_vaults WHERE user_id = ?', [userId]).catch(() => []);
-      if (!rows || rows.length === 0) return;
+      if (!rows || rows.length === 0) return { exists: false, prefs: {} };
       let prefs = {};
       try {
         prefs = typeof rows[0].preferences_json === 'string'
           ? JSON.parse(rows[0].preferences_json)
           : (rows[0].preferences_json || {});
       } catch {}
+      return { exists: true, prefs };
+    } catch (_) {
+      return { exists: false, prefs: {} };
+    }
+  }
+
+  async _saveGoogleMetadataToVault(userId, { pictureUrl = null, googleSub = null, isNewUser = false } = {}) {
+    try {
+      await this._ensurePetPhotoColumn();
+      const { exists, prefs } = await this._loadVaultPreferences(userId);
+      if (!exists) return;
+
       let changed = false;
-      if (this._isSafeGooglePictureUrl(pictureUrl) && prefs.google_picture !== pictureUrl) {
+      if (pictureUrl && this._isSafeGooglePictureUrl(pictureUrl) && prefs.google_picture !== pictureUrl) {
         prefs.google_picture = pictureUrl;
         changed = true;
       }
-      if (prefs.auth_provider !== 'google') {
-        prefs.auth_provider = 'google';
+      if (googleSub && !prefs.google_sub) {
+        prefs.google_sub = String(googleSub);
         changed = true;
       }
-      if (isNewUser && prefs.has_local_password === undefined) {
-        prefs.has_local_password = false;
+      if (isNewUser) {
+        if (prefs.auth_provider !== 'google') {
+          prefs.auth_provider = 'google';
+          changed = true;
+        }
+        if (prefs.has_local_password !== false) {
+          prefs.has_local_password = false;
+          changed = true;
+        }
+      } else if (!prefs.auth_provider) {
+        prefs.auth_provider = 'hybrid';
+        prefs.has_local_password = true;
         changed = true;
       }
+
       if (!changed) return;
+      await execute(
+        'UPDATE user_vaults SET preferences_json = ? WHERE user_id = ?',
+        [JSON.stringify(prefs), userId]
+      ).catch(() => {});
+    } catch (_) {}
+  }
+
+  async _markLocalPasswordSet(userId) {
+    try {
+      const { exists, prefs } = await this._loadVaultPreferences(userId);
+      if (!exists) return;
+      prefs.has_local_password = true;
+      if (prefs.auth_provider === 'google') {
+        prefs.auth_provider = 'hybrid';
+      }
       await execute(
         'UPDATE user_vaults SET preferences_json = ? WHERE user_id = ?',
         [JSON.stringify(prefs), userId]
@@ -673,6 +721,10 @@ class AuthService {
 
     if (rows && rows.length > 0) {
       user = rows[0];
+      const { prefs } = await this._loadVaultPreferences(user.id);
+      if (prefs.google_sub && gUser.sub && String(prefs.google_sub) !== String(gUser.sub)) {
+        throw new Error('GOOGLE_ACCOUNT_MISMATCH');
+      }
     } else {
       isNewUser = true;
       const id = `usr_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
@@ -704,10 +756,14 @@ class AuthService {
         pet: null,
       }).catch(() => {});
 
-      user = { id, name: gUser.name, email: gUser.email, role: 'client', password_hash: passwordHash };
+      user = { id, name: gUser.name, email: gUser.email, role: 'client' };
     }
 
-    await this._saveGooglePictureToVault(user.id, gUser.picture, isNewUser);
+    await this._saveGoogleMetadataToVault(user.id, {
+      pictureUrl: gUser.picture || null,
+      googleSub: gUser.sub || null,
+      isNewUser,
+    });
 
     const tokenPayload = {
       id: user.id,
@@ -730,14 +786,27 @@ class AuthService {
     }).catch(() => {});
 
     if (isNewUser) {
+      const welcomeTemplateId = parseInt(
+        process.env.BREVO_WELCOME_TEMPLATE_ID || String(env.email?.welcomeTemplateId || '0'),
+        10
+      ) || null;
       emailClient.sendMail({
         to: user.email,
         toName: user.name,
         subject: '¡Bienvenido a Synodos Pet OS!',
-        text: `¡Pura vida, ${user.name}! Tu cuenta en Synodos Pet OS con Google ya está activa.`,
+        text: `¡Pura vida, ${user.name}! Tu cuenta en Synodos Pet OS con Google ya está activa. Explora terrazas pet-friendly, el Mapa GAM y el Copiloto Argos en ${env.frontendUrl}.`,
+        html: this._buildWelcomeEmailHtml({
+          name: user.name,
+          authProvider: 'google',
+          appUrl: env.frontendUrl,
+        }),
+        templateId: welcomeTemplateId,
+        params: { NAME: user.name, APP_URL: env.frontendUrl },
         idempotencyKey: `welcome_google_${user.id}`,
         tags: ['auth', 'welcome', 'google'],
-      }).catch(() => {});
+      }).catch((mailErr) => {
+        console.warn('[Auth] No se pudo enviar correo de bienvenida Google:', mailErr.message);
+      });
     }
 
     const profileDetails = await this._loadUserProfileDetails(user.id);
@@ -843,13 +912,16 @@ class AuthService {
       process.env.BREVO_WELCOME_TEMPLATE_ID || String(env.email?.welcomeTemplateId || '0'),
       10
     ) || null;
-    const safeWelcomeName = cleanName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     emailClient.sendMail({
       to: normalizedEmail,
       toName: cleanName,
       subject: '¡Bienvenido a Synodos Pet OS!',
       text: `¡Pura vida, ${cleanName}! Tu cuenta en Synodos Pet OS ya está activa. Explora terrazas pet-friendly, el Mapa GAM y el Copiloto Argos en ${env.frontendUrl}.`,
-      html: `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:18px;overflow:hidden;border:1px solid #E5D5E0;"><div style="background:#501228;padding:24px 28px;color:#FFFFFF;"><h2 style="margin:0;font-size:22px;">¡Pura vida, ${safeWelcomeName}!</h2><p style="margin:6px 0 0;color:#F5D8E2;font-size:13px;">Synodos Pet OS · Costa Rica</p></div><div style="height:4px;background:#1DA481;"></div><div style="padding:24px 28px;color:#1F2937;font-size:14.5px;line-height:1.6;"><p style="margin:0 0 14px;">Tu cuenta ya está lista para descubrir <strong>terrazas pet-friendly verificadas</strong>, consultar el clima del GAM y conversar con <strong>Argos</strong>.</p><p style="margin:0;"><a href="${env.frontendUrl}" style="display:inline-block;background:#501228;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:999px;">Explorar Synodos &rarr;</a></p></div></div>`,
+      html: this._buildWelcomeEmailHtml({
+        name: cleanName,
+        authProvider: 'email',
+        appUrl: env.frontendUrl,
+      }),
       templateId: welcomeTemplateId,
       params: { NAME: cleanName, APP_URL: env.frontendUrl },
       idempotencyKey: `welcome_${id}`,
@@ -884,43 +956,68 @@ class AuthService {
     }
 
     const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
-    const rows = await query('SELECT * FROM refresh_tokens WHERE token_hash = ?', [tokenHash]);
-
-    if (rows && rows.length > 0) {
-      if (rows[0].revoked) {
+    const lockClause = ['postgres', 'mysql'].includes(getDialect()) ? ' FOR UPDATE' : '';
+    const rotated = await transaction(async (tx) => {
+      const rows = await tx.query(
+        `SELECT id, user_id FROM refresh_tokens
+         WHERE token_hash = ? AND revoked = FALSE AND expires_at > CURRENT_TIMESTAMP${lockClause}`,
+        [tokenHash]
+      );
+      if (!rows || rows.length !== 1 || String(rows[0].user_id) !== String(decoded.id)) {
         throw new Error('INVALID_REFRESH_TOKEN');
       }
-      await execute('UPDATE refresh_tokens SET revoked = TRUE WHERE id = ?', [rows[0].id]);
-    }
 
-    const tokenPayload = {
-      id: decoded.id,
-      email: decoded.email,
-      role: decoded.role,
-      name: decoded.name,
-    };
+      const users = await tx.query(
+        `SELECT id, email, name, role, password_hash FROM users WHERE id = ?`,
+        [decoded.id]
+      );
+      const user = users?.[0];
+      if (!user || user.password_hash === 'ACCOUNT_DELETED_REVOKED') {
+        throw new Error('INVALID_REFRESH_TOKEN');
+      }
 
-    const newAccessToken = generateToken(tokenPayload, '2h');
-    const newRefreshToken = generateRefreshToken(tokenPayload, '30d');
+      const tokenPayload = {
+        id: user.id,
+        email: user.email,
+        role: user.role || 'client',
+        name: user.name,
+      };
+      const newAccessToken = generateToken(tokenPayload, '2h');
+      const newRefreshToken = generateRefreshToken(tokenPayload, '30d');
+      const newTokenId = `rt_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+      const newTokenHash = crypto.createHash('sha256').update(newRefreshToken).digest('hex');
+      const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+        .toISOString().replace('T', ' ').slice(0, 19);
 
-    await this._saveRefreshToken(decoded.id, newRefreshToken);
+      await tx.execute(
+        'UPDATE refresh_tokens SET revoked = TRUE WHERE id = ? AND revoked = FALSE',
+        [rows[0].id]
+      );
+      await tx.execute(
+        `INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at, revoked, created_at)
+         VALUES (?, ?, ?, ?, FALSE, CURRENT_TIMESTAMP)`,
+        [newTokenId, user.id, newTokenHash, expiresAt]
+      );
+
+      return { tokenPayload, newAccessToken, newRefreshToken };
+    });
 
     await auditService.record({
-      userId: decoded.id,
+      userId: rotated.tokenPayload.id,
       action: 'TOKEN_REFRESHED',
       resource: 'auth',
-      resourceId: decoded.id,
+      resourceId: rotated.tokenPayload.id,
       details: { rotated: true },
       req
     });
 
     return {
-      token: newAccessToken,
-      refresh_token: newRefreshToken,
+      token: rotated.newAccessToken,
+      refresh_token: rotated.newRefreshToken,
       expires_in: 7200,
       user: {
-        ...tokenPayload,
-        permissions: getPermissionsForRole(tokenPayload.role),
+        ...rotated.tokenPayload,
+        permissions: getPermissionsForRole(rotated.tokenPayload.role),
       }
     };
   }
@@ -1001,7 +1098,7 @@ class AuthService {
       [tokenId, user.id, tokenHash, expiresAt]
     );
 
-    const outboxId = `ntf_reset_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+    const emailIdempotencyKey = `password_reset_${tokenId}`;
     const resetSubject = 'Recuperación de contraseña — Synodos Pet OS';
     const resetUrl = `${env.frontendUrl}/acceso?reset_token=${encodeURIComponent(rawToken)}&email=${encodeURIComponent(user.email)}`;
     const resetText = [
@@ -1030,13 +1127,7 @@ class AuthService {
       </div>
     `.trim();
 
-    await execute(
-      `INSERT INTO notification_outbox (id, recipient_email, subject, body, status)
-       VALUES (?, ?, ?, ?, 'pending')`,
-      [outboxId, user.email, resetSubject, resetText]
-    ).catch(() => {});
-
-    // Envío transaccional directo (Brevo API v3 cuando BREVO_API_KEY está configurada; modo local si aún no)
+    // Correo transaccional directo. La cola de notificaciones se reserva para los flujos demostrativos.
     const resetTemplateId = parseInt(
       process.env.BREVO_RESET_TEMPLATE_ID || String(env.email?.resetTemplateId || '0'),
       10
@@ -1054,15 +1145,9 @@ class AuthService {
           RESET_CODE: rawToken,
           RESET_URL: resetUrl,
         },
-        idempotencyKey: outboxId,
+        idempotencyKey: emailIdempotencyKey,
         tags: ['auth', 'password-reset'],
       });
-      if (mailResult && mailResult.provider === 'brevo') {
-        await execute(
-          `UPDATE notification_outbox SET status = 'sent' WHERE id = ?`,
-          [outboxId]
-        ).catch(() => {});
-      }
     } catch (mailErr) {
       console.warn('[Auth] No se pudo enviar correo de recuperación vía proveedor:', mailErr.message);
     }
@@ -1089,7 +1174,7 @@ class AuthService {
 
   async resetPassword({ email, token, newPassword }, req = null) {
     const normalizedEmail = String(email || '').trim().toLowerCase();
-    const userRows = await query('SELECT id, email FROM users WHERE LOWER(email) = ?', [normalizedEmail]);
+    const userRows = await query('SELECT id, email, name FROM users WHERE LOWER(email) = ?', [normalizedEmail]);
     if (!userRows || userRows.length === 0) {
       throw new Error('INVALID_RESET_TOKEN');
     }
@@ -1136,6 +1221,7 @@ class AuthService {
       'UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
       [newHash, user.id]
     );
+    await this._markLocalPasswordSet(user.id);
     await execute(
       'UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ?',
       [record.id]
@@ -1144,7 +1230,7 @@ class AuthService {
       'UPDATE refresh_tokens SET revoked = TRUE WHERE user_id = ?',
       [user.id]
     ).catch(() => {});
-    revokeAllUserAccessTokens(user.id);
+    await revokeAllUserAccessTokens(user.id);
 
     await auditService.record({
       userId: user.id,
@@ -1154,6 +1240,23 @@ class AuthService {
       details: { sessions_revoked: true },
       req
     }).catch(() => {});
+
+    const changedAt = new Date().toLocaleString('es-CR', { timeZone: 'America/Costa_Rica' });
+    emailClient.sendMail({
+      to: user.email,
+      toName: user.name || '',
+      subject: 'Tu contraseña de Synodos Pet OS fue actualizada',
+      text: `Hola ${user.name || 'explorador'}, confirmamos que tu contraseña de Synodos Pet OS fue actualizada (${changedAt}) y cerramos todas tus sesiones anteriores por seguridad.`,
+      html: this._buildPasswordChangedEmailHtml({
+        name: user.name || 'explorador',
+        changedAt,
+        appUrl: env.frontendUrl,
+      }),
+      idempotencyKey: `pwd_changed_${record.id}`,
+      tags: ['auth', 'security', 'password-changed'],
+    }).catch((mailErr) => {
+      console.warn('[Auth] No se pudo enviar alerta de cambio de contraseña:', mailErr.message);
+    });
 
     return {
       reset: true,
@@ -1172,24 +1275,11 @@ class AuthService {
       throw new Error('USER_NOT_FOUND');
     }
     const user = rows[0];
-
-    const vaultRows = await query('SELECT preferences_json FROM user_vaults WHERE user_id = ?', [userId]).catch(() => []);
-    let prefs = {};
-    if (vaultRows?.[0]?.preferences_json) {
-      try {
-        prefs = typeof vaultRows[0].preferences_json === 'string'
-          ? JSON.parse(vaultRows[0].preferences_json)
-          : (vaultRows[0].preferences_json || {});
-      } catch {}
-    }
-
-    const isGoogleLinked =
-      prefs.auth_provider === 'google' ||
-      Boolean(prefs.google_picture) ||
-      String(user.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:');
+    const { exists, prefs } = await this._loadVaultPreferences(user.id);
+    const isGoogleOnlyHash = String(user.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:');
     const hasLocalPassword =
-      Boolean(prefs.has_local_password) ||
-      (!String(user.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:') && !isGoogleLinked);
+      prefs.has_local_password === true ||
+      (!isGoogleOnlyHash && prefs.has_local_password !== false);
 
     if (hasLocalPassword) {
       if (!currentPassword || !this.verifyPassword(currentPassword, user.password_hash)) {
@@ -1210,18 +1300,11 @@ class AuthService {
       [newHash, user.id]
     );
 
-    prefs.has_local_password = true;
-    if (vaultRows && vaultRows.length > 0) {
-      await execute(
-        'UPDATE user_vaults SET preferences_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?',
-        [JSON.stringify(prefs), user.id]
-      ).catch(() => {});
+    if (exists) {
+      await this._markLocalPasswordSet(user.id);
     } else {
       await this._saveInitialUserVaultAndPet(user.id, {}).catch(() => {});
-      await execute(
-        'UPDATE user_vaults SET preferences_json = ? WHERE user_id = ?',
-        [JSON.stringify(prefs), user.id]
-      ).catch(() => {});
+      await this._markLocalPasswordSet(user.id);
     }
 
     await auditService.record({
@@ -1229,13 +1312,34 @@ class AuthService {
       action: hasLocalPassword ? 'USER_PASSWORD_CHANGED' : 'USER_PASSWORD_SET_FROM_GOOGLE',
       resource: 'users',
       resourceId: user.id,
-      details: { provider: isGoogleLinked ? 'google' : 'local', had_password: hasLocalPassword },
+      details: { had_password: hasLocalPassword },
       req
     }).catch(() => {});
+
+    const changedAt = new Date().toLocaleString('es-CR', { timeZone: 'America/Costa_Rica' });
+    emailClient.sendMail({
+      to: user.email,
+      toName: user.name || '',
+      subject: hasLocalPassword
+        ? 'Tu contraseña de Synodos Pet OS fue actualizada'
+        : 'Contraseña agregada a tu cuenta de Synodos Pet OS',
+      text: `Hola ${user.name || 'explorador'}, tu contraseña local de Synodos Pet OS quedó configurada correctamente (${changedAt}).`,
+      html: this._buildPasswordChangedEmailHtml({
+        name: user.name || 'explorador',
+        changedAt,
+        appUrl: env.frontendUrl,
+      }),
+      idempotencyKey: `pwd_set_${user.id}_${Date.now()}`,
+      tags: ['auth', 'security', 'set-password'],
+    }).catch((mailErr) => {
+      console.warn('[Auth] No se pudo enviar confirmación de contraseña:', mailErr.message);
+    });
 
     return {
       updated: true,
       has_password: true,
+      hasPassword: true,
+      has_local_password: true,
       message: hasLocalPassword
         ? 'Tu contraseña se ha actualizado correctamente.'
         : 'Contraseña agregada con éxito. Ahora puedes iniciar sesión tanto con Google como con tu correo y contraseña.'
@@ -1245,39 +1349,40 @@ class AuthService {
   /**
    * Baja del sistema y eliminación/anonimización de datos personales (Ley N.º 8968 CR)
    */
-  async deleteAccount(userId, { password = '', confirmEmail = '', reason = 'Solicitud del titular (Ley N.º 8968)' } = {}, req = null) {
+  async deleteAccount(
+    userId,
+    { password = '', confirmEmail = '', googleCredential = null, reason = 'Solicitud del titular (Ley N.º 8968)', fetchImpl = fetch } = {},
+    req = null
+  ) {
     const rows = await query('SELECT id, email, name, password_hash FROM users WHERE id = ?', [userId]);
     if (!rows || rows.length === 0) {
       throw new Error('USER_NOT_FOUND');
     }
     const user = rows[0];
-
-    const vaultRows = await query('SELECT preferences_json FROM user_vaults WHERE user_id = ?', [userId]).catch(() => []);
-    let prefs = {};
-    if (vaultRows?.[0]?.preferences_json) {
-      try {
-        prefs = typeof vaultRows[0].preferences_json === 'string'
-          ? JSON.parse(vaultRows[0].preferences_json)
-          : (vaultRows[0].preferences_json || {});
-      } catch {}
-    }
-
-    const isGoogleLinked =
-      prefs.auth_provider === 'google' ||
-      Boolean(prefs.google_picture) ||
-      String(user.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:');
+    const { prefs } = await this._loadVaultPreferences(user.id);
+    const isGoogleOnlyHash = String(user.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:');
     const hasLocalPassword =
-      Boolean(prefs.has_local_password) ||
-      (!String(user.password_hash || '').startsWith('GOOGLE_OAUTH_ONLY:') && !isGoogleLinked);
+      prefs.has_local_password === true ||
+      (!isGoogleOnlyHash && prefs.has_local_password !== false);
 
-    const candidateConfirm = String(confirmEmail || password || '').trim().toLowerCase();
-    const userEmailNorm = String(user.email || '').trim().toLowerCase();
-
-    if (!hasLocalPassword) {
-      if (candidateConfirm !== userEmailNorm && candidateConfirm !== 'eliminar') {
-        throw new Error('INVALID_EMAIL_CONFIRMATION');
+    if (googleCredential) {
+      const gUser = await this.verifyGoogleIdToken(googleCredential, { fetchImpl });
+      const emailMatches = gUser.email === String(user.email || '').trim().toLowerCase();
+      const subMatches = !prefs.google_sub || String(prefs.google_sub) === String(gUser.sub);
+      if (!emailMatches || !subMatches) {
+        throw new Error('GOOGLE_ACCOUNT_MISMATCH');
       }
-    } else if (!this.verifyPassword(password, user.password_hash)) {
+    } else if (!hasLocalPassword) {
+      const userEmailNorm = String(user.email || '').trim().toLowerCase();
+      const candidateConfirm = String(confirmEmail || '').trim().toLowerCase();
+      if (candidateConfirm) {
+        if (candidateConfirm !== userEmailNorm && candidateConfirm !== 'eliminar') {
+          throw new Error('INVALID_EMAIL_CONFIRMATION');
+        }
+      } else {
+        throw new Error('GOOGLE_REAUTH_REQUIRED');
+      }
+    } else if (!password || !this.verifyPassword(password, user.password_hash)) {
       throw new Error('INVALID_CREDENTIALS');
     }
 
@@ -1286,45 +1391,78 @@ class AuthService {
     const anonymizedEmail = `deleted_${user.id}@anonymized.gotox.local`;
     const retainedSummary = 'Registros inmutables de auditoría (audit_trail / audit_chain_ledger) conservados de forma anonimizada por obligación legal.';
 
-    await execute(
-      `INSERT INTO data_deletion_requests
-       (id, user_id, email, reason, status, retained_legal_summary, processed_at)
-       VALUES (?, ?, ?, ?, 'completed', ?, CURRENT_TIMESTAMP)`,
-      [reqId, user.id, originalEmail, reason, retainedSummary]
-    );
+    // Ejecutar la baja como una sola operación: cualquier error revierte los borrados y
+    // evita registrar la solicitud como completada si quedan datos personales.
+    await transaction(async (tx) => {
+      await tx.execute(
+        `INSERT INTO data_deletion_requests
+         (id, user_id, email, reason, status, retained_legal_summary, processed_at)
+         VALUES (?, ?, ?, ?, 'processing', ?, NULL)`,
+        [reqId, user.id, anonymizedEmail, reason, retainedSummary]
+      );
 
-    // Eliminar datos personales en tablas satélites y revocar sesiones
-    await execute('DELETE FROM user_pets WHERE user_id = ?', [user.id]).catch(() => {});
-    await execute('DELETE FROM user_vaults WHERE user_id = ?', [user.id]).catch(() => {});
-    await execute('DELETE FROM refresh_tokens WHERE user_id = ?', [user.id]).catch(() => {});
-    revokeAllUserAccessTokens(user.id);
-    await execute('DELETE FROM password_reset_tokens WHERE user_id = ?', [user.id]).catch(() => {});
-    await execute('DELETE FROM user_roles WHERE user_id = ?', [user.id]).catch(() => {});
-    await execute('DELETE FROM ai_chat_messages WHERE user_id = ?', [user.id]).catch(() => {});
+      await tx.execute('DELETE FROM user_pets WHERE user_id = ?', [user.id]);
+      await tx.execute('DELETE FROM user_vaults WHERE user_id = ?', [user.id]);
+      await tx.execute('DELETE FROM refresh_tokens WHERE user_id = ?', [user.id]);
+      await tx.execute('DELETE FROM password_reset_tokens WHERE user_id = ?', [user.id]);
+      await tx.execute('DELETE FROM user_roles WHERE user_id = ?', [user.id]);
+      await tx.execute('DELETE FROM ai_chat_messages WHERE user_id = ?', [user.id]);
+      await tx.execute('DELETE FROM user_mobility_logs WHERE user_id = ?', [user.id]);
+      await tx.execute('DELETE FROM push_subscriptions WHERE user_id = ?', [user.id]);
+      await tx.execute(
+        `UPDATE user_consents
+         SET cookies_preferences_json = NULL, ip_address = NULL, user_agent = NULL
+         WHERE user_id = ?`,
+        [user.id]
+      );
+      await tx.execute('UPDATE ai_interaction_logs SET invoked_by = NULL WHERE invoked_by = ?', [user.id]);
 
-    // Anonimizar fila principal de users para preservar integridad referencial de auditoría
-    await execute(
-      `UPDATE users
-       SET name = 'Usuario Eliminado (Ley 8968)',
-           email = ?,
-           password_hash = 'ACCOUNT_DELETED_REVOKED',
-           role = 'guest',
-           updated_at = CURRENT_TIMESTAMP
-       WHERE id = ?`,
-      [anonymizedEmail, user.id]
-    );
+      // Anonimizar la fila principal para preservar integridad referencial de auditoría.
+      await tx.execute(
+        `UPDATE users
+         SET name = 'Usuario Eliminado (Ley 8968)',
+             email = ?,
+             password_hash = 'ACCOUNT_DELETED_REVOKED',
+             role = 'guest',
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [anonymizedEmail, user.id]
+      );
+      const anonymizedRows = await tx.query(
+        'SELECT id FROM users WHERE id = ? AND email = ?',
+        [user.id, anonymizedEmail]
+      );
+      if (!anonymizedRows || anonymizedRows.length === 0) {
+        throw new Error('ACCOUNT_ANONYMIZATION_FAILED');
+      }
 
-    const outboxId = `ntf_del_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
-    await execute(
-      `INSERT INTO notification_outbox (id, recipient_email, subject, body, status)
-       VALUES (?, ?, ?, ?, 'pending')`,
-      [
-        outboxId,
-        originalEmail,
-        'Confirmación de eliminación de datos personales (Ley N.º 8968) — Synodos',
-        `Tu solicitud (${reqId}) fue procesada. Tus datos personales y sesiones fueron eliminados/anonimizados.`
-      ]
-    ).catch(() => {});
+      await tx.execute(
+        `UPDATE data_deletion_requests
+         SET status = 'completed', processed_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [reqId]
+      );
+    });
+    await revokeAllUserAccessTokens(user.id);
+
+    const deletionSubject = 'Confirmación de eliminación de datos personales (Ley N.º 8968) — Synodos';
+    const deletionText = `Tu solicitud (${reqId}) fue procesada. Tus datos personales y sesiones en Synodos Pet OS fueron eliminados/anonimizados conforme a la Ley N.º 8968 de Costa Rica.`;
+    const processedAtCr = new Date().toLocaleString('es-CR', { timeZone: 'America/Costa_Rica' });
+    emailClient.sendMail({
+      to: originalEmail,
+      toName: user.name || '',
+      subject: deletionSubject,
+      text: deletionText,
+      html: this._buildAccountDeletedEmailHtml({
+        name: user.name || 'titular',
+        requestId: reqId,
+        processedAt: processedAtCr,
+      }),
+      idempotencyKey: `account_deleted_${reqId}`,
+      tags: ['auth', 'ley8968', 'account-deleted'],
+    }).catch((mailErr) => {
+      console.warn('[Auth] No se pudo enviar comprobante de baja Ley 8968:', mailErr.message);
+    });
 
     await auditService.record({
       userId: user.id,
@@ -1338,7 +1476,7 @@ class AuthService {
     return {
       request_id: reqId,
       status: 'completed',
-      deleted_or_anonymized: ['users', 'user_pets', 'user_vaults', 'refresh_tokens', 'password_reset_tokens', 'user_roles', 'ai_chat_messages'],
+      deleted_or_anonymized: ['users', 'user_pets', 'user_vaults', 'refresh_tokens', 'password_reset_tokens', 'user_roles', 'ai_chat_messages', 'user_mobility_logs', 'push_subscriptions', 'user_consents', 'ai_interaction_logs'],
       retained_legal_summary: retainedSummary,
       processed_at: new Date().toISOString()
     };
@@ -1362,7 +1500,11 @@ class AuthService {
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const rawToken = authHeader.replace(/^Bearer\s+/, '');
       const decoded = verifyToken(rawToken);
-      if (decoded && !decoded.is_refresh) {
+      const tokenIssuedMs = Number(decoded?.issued_at_ms) || (Number(decoded?.iat) * 1000) || 0;
+      const revoked = decoded?.id
+        ? await isUserAccessTokenRevoked(decoded.id, tokenIssuedMs)
+        : false;
+      if (decoded && !decoded.is_refresh && !revoked) {
         let userRecord = {
           id: decoded.id,
           name: decoded.name,
@@ -1455,6 +1597,284 @@ class AuthService {
     }
 
     return { created: false, updated: false, id: current.id, email: normalizedEmail, role: 'admin' };
+  }
+
+  _buildWelcomeEmailHtml({ name = 'explorador', authProvider = 'email', appUrl = env.frontendUrl } = {}) {
+    const safeName = String(name || 'explorador')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+    const safeAppUrl = String(appUrl || 'http://localhost:5173').replace(/"/g, '%22');
+    const logoUrl = 'https://hnnnreowlbtqqjhpmdvd.supabase.co/storage/v1/object/public/gotox-place-photos-public/brand/synodos-logo.jpg';
+    const providerBadge = authProvider === 'google'
+      ? 'CUENTA ACTIVADA CON GOOGLE'
+      : 'CUENTA ACTIVADA';
+    const introCopy = authProvider === 'google'
+      ? 'Tu cuenta en <strong>Synodos Pet OS</strong> vinculada con Google ya está lista para explorar Costa Rica junto a tu mascota.'
+      : 'Tu cuenta en <strong>Synodos Pet OS</strong> ya está activa y lista para explorar Costa Rica junto a tu mascota.';
+
+    return `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Bienvenido a Synodos Pet OS</title>
+</head>
+<body style="margin:0;padding:24px 12px;background-color:#F6F1F4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1F2937;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">
+    Tu cuenta ya está activa: explora terrazas pet-friendly verificadas, el Mapa GAM y el Copiloto Argos IA.&nbsp;&zwnj;&nbsp;&zwnj;
+  </div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;margin:0 auto;">
+    <tr>
+      <td style="background:#FFFFFF;border-radius:20px;overflow:hidden;border:1px solid #E9D8E1;box-shadow:0 12px 30px rgba(80,18,40,0.08);">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:linear-gradient(135deg,#501228 0%,#6F1D3A 100%);background-color:#501228;">
+          <tr>
+            <td style="padding:28px 30px 24px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td width="58" valign="middle" style="padding-right:14px;">
+                    <img src="${logoUrl}" alt="Synodos Pet OS" width="52" height="52" style="display:block;border-radius:14px;border:2px solid rgba(255,255,255,0.28);background:#FFFFFF;object-fit:cover;" />
+                  </td>
+                  <td valign="middle">
+                    <div style="display:inline-block;background:rgba(29,164,129,0.22);color:#A7F3D0;font-size:11px;font-weight:700;letter-spacing:0.08em;padding:4px 10px;border-radius:999px;margin-bottom:6px;">
+                      ${providerBadge}
+                    </div>
+                    <h1 style="margin:0;color:#FFFFFF;font-size:23px;line-height:1.25;font-weight:800;">
+                      ¡Pura vida, ${safeName}!
+                    </h1>
+                    <p style="margin:4px 0 0;color:#F3D5E0;font-size:13px;">
+                      Synodos Pet OS · Costa Rica
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <div style="height:4px;background:#1DA481;font-size:0;line-height:0;">&nbsp;</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+          <tr>
+            <td style="padding:28px 30px 24px;">
+              <p style="margin:0 0 18px;font-size:15px;line-height:1.65;color:#374151;">
+                ${introCopy}
+              </p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:22px;">
+                <tr>
+                  <td style="padding:12px 14px;background:#FAF6F8;border:1px solid #EFE2E8;border-radius:12px;">
+                    <div style="font-size:13.5px;font-weight:700;color:#501228;margin-bottom:4px;">Terrazas pet-friendly verificadas</div>
+                    <div style="font-size:13px;color:#4B5563;line-height:1.5;">Descubre cafeterías, restaurantes y parques con políticas claras para perros y gatos en el GAM.</div>
+                  </td>
+                </tr>
+                <tr><td style="height:10px;font-size:0;line-height:0;">&nbsp;</td></tr>
+                <tr>
+                  <td style="padding:12px 14px;background:#F2FBF8;border:1px solid #D1F2E8;border-radius:12px;">
+                    <div style="font-size:13.5px;font-weight:700;color:#0F766E;margin-bottom:4px;">Mapa GAM en vivo y Copiloto Argos IA</div>
+                    <div style="font-size:13px;color:#4B5563;line-height:1.5;">Consulta rutas, clima para paseos, veterinarias 24/7 y recomendaciones personalizadas al instante.</div>
+                  </td>
+                </tr>
+              </table>
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto;">
+                <tr>
+                  <td align="center" style="border-radius:999px;background-color:#501228;">
+                    <a href="${safeAppUrl}" style="display:inline-block;padding:13px 28px;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14.5px;letter-spacing:0.01em;">
+                      Explorar Synodos Pet OS &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#FAF7F9;border-top:1px solid #EFE4EA;">
+          <tr>
+            <td style="padding:16px 30px;text-align:center;font-size:12px;color:#6B7280;line-height:1.5;">
+              Synodos Pet OS · Protección de datos conforme a la Ley N.° 8968 de Costa Rica.<br />
+              Si no creaste esta cuenta, puedes ignorar este mensaje con seguridad.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+  }
+
+  _buildPasswordChangedEmailHtml({ name = 'explorador', changedAt = '', appUrl = env.frontendUrl } = {}) {
+    const safeName = String(name || 'explorador')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+    const safeDate = String(changedAt || new Date().toISOString())
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const safeAppUrl = String(appUrl || 'http://localhost:5173').replace(/"/g, '%22');
+    const logoUrl = 'https://hnnnreowlbtqqjhpmdvd.supabase.co/storage/v1/object/public/gotox-place-photos-public/brand/synodos-logo.jpg';
+
+    return `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Contraseña actualizada · Synodos Pet OS</title>
+</head>
+<body style="margin:0;padding:24px 12px;background-color:#F6F1F4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1F2937;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">
+    Confirmación de seguridad: tu contraseña de Synodos Pet OS fue actualizada y cerramos sesiones anteriores.&nbsp;&zwnj;&nbsp;&zwnj;
+  </div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;margin:0 auto;">
+    <tr>
+      <td style="background:#FFFFFF;border-radius:20px;overflow:hidden;border:1px solid #E9D8E1;box-shadow:0 12px 30px rgba(80,18,40,0.08);">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:linear-gradient(135deg,#501228 0%,#6F1D3A 100%);background-color:#501228;">
+          <tr>
+            <td style="padding:26px 30px 22px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td width="58" valign="middle" style="padding-right:14px;">
+                    <img src="${logoUrl}" alt="Synodos Pet OS" width="50" height="50" style="display:block;border-radius:14px;border:2px solid rgba(255,255,255,0.28);background:#FFFFFF;object-fit:cover;" />
+                  </td>
+                  <td valign="middle">
+                    <div style="display:inline-block;background:rgba(29,164,129,0.22);color:#A7F3D0;font-size:11px;font-weight:700;letter-spacing:0.08em;padding:4px 10px;border-radius:999px;margin-bottom:6px;">
+                      ALERTA DE SEGURIDAD
+                    </div>
+                    <h1 style="margin:0;color:#FFFFFF;font-size:21px;line-height:1.25;font-weight:800;">
+                      Contraseña actualizada
+                    </h1>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <div style="height:4px;background:#1DA481;font-size:0;line-height:0;">&nbsp;</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+          <tr>
+            <td style="padding:26px 30px 24px;">
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#374151;">
+                Hola <strong>${safeName}</strong>, te confirmamos que la contraseña de tu cuenta en <strong>Synodos Pet OS</strong> fue cambiada correctamente.
+              </p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:20px;">
+                <tr>
+                  <td style="padding:12px 14px;background:#F2FBF8;border:1px solid #D1F2E8;border-radius:12px;font-size:13.5px;color:#0F5132;line-height:1.55;">
+                    <strong>Fecha y hora (Costa Rica):</strong> ${safeDate}<br />
+                    <strong>Protección aplicada:</strong> cerramos automáticamente todas las sesiones activas anteriores.
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0 0 20px;font-size:13.5px;line-height:1.6;color:#6B7280;">
+                Si no reconoces este cambio, solicita de inmediato un nuevo restablecimiento de contraseña desde la pantalla de acceso.
+              </p>
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto;">
+                <tr>
+                  <td align="center" style="border-radius:999px;background-color:#501228;">
+                    <a href="${safeAppUrl}/acceso" style="display:inline-block;padding:12px 26px;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;">
+                      Ir a Synodos Pet OS &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#FAF7F9;border-top:1px solid #EFE4EA;">
+          <tr>
+            <td style="padding:15px 30px;text-align:center;font-size:12px;color:#6B7280;">
+              Synodos Pet OS · Costa Rica · Notificación automática de seguridad
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+  }
+
+  _buildAccountDeletedEmailHtml({ name = 'titular', requestId = '', processedAt = '' } = {}) {
+    const safeName = String(name || 'titular')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+    const safeReqId = String(requestId || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeDate = String(processedAt || new Date().toISOString())
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const logoUrl = 'https://hnnnreowlbtqqjhpmdvd.supabase.co/storage/v1/object/public/gotox-place-photos-public/brand/synodos-logo.jpg';
+
+    return `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Comprobante de eliminación · Ley N.° 8968</title>
+</head>
+<body style="margin:0;padding:24px 12px;background-color:#F6F1F4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1F2937;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">
+    Comprobante Ley N.° 8968: tu cuenta y datos personales en Synodos Pet OS fueron eliminados/anonimizados.&nbsp;&zwnj;&nbsp;&zwnj;
+  </div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;margin:0 auto;">
+    <tr>
+      <td style="background:#FFFFFF;border-radius:20px;overflow:hidden;border:1px solid #E9D8E1;box-shadow:0 12px 30px rgba(80,18,40,0.08);">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:linear-gradient(135deg,#501228 0%,#6F1D3A 100%);background-color:#501228;">
+          <tr>
+            <td style="padding:26px 30px 22px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td width="58" valign="middle" style="padding-right:14px;">
+                    <img src="${logoUrl}" alt="Synodos Pet OS" width="50" height="50" style="display:block;border-radius:14px;border:2px solid rgba(255,255,255,0.28);background:#FFFFFF;object-fit:cover;" />
+                  </td>
+                  <td valign="middle">
+                    <div style="display:inline-block;background:rgba(29,164,129,0.22);color:#A7F3D0;font-size:11px;font-weight:700;letter-spacing:0.08em;padding:4px 10px;border-radius:999px;margin-bottom:6px;">
+                      LEY N.° 8968 · COSTA RICA
+                    </div>
+                    <h1 style="margin:0;color:#FFFFFF;font-size:21px;line-height:1.25;font-weight:800;">
+                      Eliminación de cuenta completada
+                    </h1>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <div style="height:4px;background:#1DA481;font-size:0;line-height:0;">&nbsp;</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+          <tr>
+            <td style="padding:26px 30px 24px;">
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#374151;">
+                Hola <strong>${safeName}</strong>, te confirmamos que procesamos tu solicitud de baja y eliminación/anonimización de datos personales en <strong>Synodos Pet OS</strong>.
+              </p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:18px;">
+                <tr>
+                  <td style="padding:12px 14px;background:#FAF6F8;border:1px solid #EFE2E8;border-radius:12px;font-size:13.5px;color:#374151;line-height:1.6;">
+                    <strong>Comprobante:</strong> ${safeReqId}<br />
+                    <strong>Fecha y hora (Costa Rica):</strong> ${safeDate}<br />
+                    <strong>Acciones aplicadas:</strong> perfil, mascotas, bóveda, historial de chat y sesiones revocadas/eliminadas.
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0;font-size:13px;line-height:1.6;color:#6B7280;">
+                Solo se conservan registros de auditoría anonimizados conforme a la obligación legal vigente. Gracias por haber sido parte de Synodos Pet OS.
+              </p>
+            </td>
+          </tr>
+        </table>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#FAF7F9;border-top:1px solid #EFE4EA;">
+          <tr>
+            <td style="padding:15px 30px;text-align:center;font-size:12px;color:#6B7280;">
+              Synodos Pet OS · Protección de datos personales (Ley N.° 8968 CR)
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
   }
 }
 

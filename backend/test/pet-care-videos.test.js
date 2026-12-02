@@ -76,6 +76,8 @@ test('Suite Módulo «Videos para cuidar a tu mascota» y «Pregúntale al video
     process.env.NODE_ENV = 'test';
     await initDatabase();
     await runMigrations();
+    await execute("INSERT OR IGNORE INTO users (id, name, email, password_hash, role) VALUES ('usr_admin_vet', 'Admin Vet', 'admin-vet@test.local', 'test-hash', 'admin')");
+    await execute("INSERT OR IGNORE INTO users (id, name, email, password_hash, role) VALUES ('usr_client_vet', 'Client Vet', 'client-vet@test.local', 'test-hash', 'client')");
 
     await execute('DELETE FROM pet_video_broken_reports');
     await execute('DELETE FROM pet_video_fragments');

@@ -79,7 +79,7 @@ function executeMockRequest(method, url, { headers = {}, body = null } = {}) {
   });
 }
 
-const { runMigrations, runSeeds } = require('../src/shared/config/database');
+const { runMigrations, runSeeds, query } = require('../src/shared/config/database');
 
 test('Suite de Endpoints HTTP y Contrato de API en Memoria', async (suite) => {
   await runMigrations();
@@ -337,13 +337,23 @@ test('Suite de Endpoints HTTP y Contrato de API en Memoria', async (suite) => {
     });
     assert.equal(promoteRes.status, 200);
     assert.equal(promoteRes.body.data.user.role, 'organizer');
+    const revocationRow = await query('SELECT revoked_before_ms FROM revoked_user_access WHERE user_id = ?', [clientUser.id]);
+    assert.equal(revocationRow.length, 1);
+    assert.ok(Number(revocationRow[0].revoked_before_ms) > 0);
 
     const clientMeAfter = await executeMockRequest('GET', '/api/auth/me', {
       headers: { 'authorization': `Bearer ${clientToken}` }
     });
     assert.equal(clientMeAfter.status, 200);
-    assert.equal(clientMeAfter.body.data.user.role, 'organizer');
-    assert.ok(clientMeAfter.body.data.user.permissions.includes('plans:confirm'));
+    assert.equal(clientMeAfter.body.data.authenticated, false);
+    assert.equal(clientMeAfter.body.data.user, null);
+
+    const relogin = await executeMockRequest('POST', '/api/auth/login', {
+      body: { email: clientUser.email, password: 'TutorPassword123!' }
+    });
+    assert.equal(relogin.status, 200);
+    assert.equal(relogin.body.data.user.role, 'organizer');
+    assert.ok(relogin.body.data.user.permissions.includes('plans:confirm'));
   });
 
   await suite.test('GET /api/places/nearby-real valida coordenadas y responde estructura OSM', async () => {

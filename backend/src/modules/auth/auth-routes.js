@@ -54,7 +54,8 @@ router.post(
   requireAuth,
   authLimiter,
   validateBody({
-    newPassword: { required: true, type: 'string', minLength: 8, maxLength: 128 }
+    newPassword: { required: true, type: 'string', minLength: 8, maxLength: 128 },
+    currentPassword: { required: false, type: 'string', minLength: 1, maxLength: 128 },
   }),
   (req, res, next) => authController.setPassword(req, res, next)
 );
@@ -62,6 +63,12 @@ router.post(
   '/delete-account',
   requireAuth,
   authLimiter,
+  validateBody({
+    password: { required: false, type: 'string', minLength: 1, maxLength: 128 },
+    confirmEmail: { required: false, type: 'string', minLength: 1, maxLength: 254 },
+    google_credential: { required: false, type: 'string', minLength: 20, maxLength: 4096 },
+    reason: { required: false, type: 'string', maxLength: 300 },
+  }),
   (req, res, next) => authController.deleteAccount(req, res, next)
 );
 router.get('/google/config', (req, res) => {

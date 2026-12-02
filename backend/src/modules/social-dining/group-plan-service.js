@@ -75,6 +75,9 @@ class GroupPlanService {
   async handleProposalDecision(planCode, proposalId, decision, expectedRevision, actorId) {
     const plan = await groupPlanRepository.findByCode(planCode);
     if (!plan) throw new Error('PLAN_NOT_FOUND');
+    if (String(plan.organizer_id) !== String(actorId)) {
+      throw new Error('UNAUTHORIZED_ORGANIZER');
+    }
 
     if (decision === 'accept') {
       const result = await groupPlanRepository.applyProposal(plan.id, proposalId, expectedRevision, actorId);
@@ -84,9 +87,7 @@ class GroupPlanService {
       });
       return result;
     } else {
-      // Rechazar o descartar
-      const { execute } = require('../../shared/config/database');
-      await execute("UPDATE plan_proposals SET status = 'rejected', updated_at = CURRENT_TIMESTAMP WHERE id = ?", [proposalId]);
+      await groupPlanRepository.rejectProposal(plan.id, proposalId, actorId);
       sseBroadcaster.broadcast(`plan:${planCode}`, 'PROPOSAL_REJECTED', { proposalId });
       return { ok: true, status: 'rejected' };
     }

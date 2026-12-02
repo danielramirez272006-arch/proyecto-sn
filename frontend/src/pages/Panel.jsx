@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LayoutPanel } from '../layouts/LayoutPanel';
 import { PageWrapper } from '../components/PageWrapper';
@@ -45,7 +45,11 @@ import {
   FileText,
   Radio,
   Sparkles,
-  Camera
+  Camera,
+  RefreshCw,
+  Bot,
+  Bell,
+  Play
 } from 'lucide-react';
 
 // Datos iniciales mientras se cargan usuarios reales desde el backend
@@ -124,6 +128,23 @@ export function Panel() {
   const [ajustesLocales, setAjustesLocales] = useState(ajustes);
   const [guardadoAjustes, setGuardadoAjustes] = useState(false);
 
+  // Estados reales de auditoría, agentes autónomos y cola de notificaciones
+  const [auditoriaBackend, setAuditoriaBackend] = useState([]);
+  const [cargandoAuditoria, setCargandoAuditoria] = useState(false);
+  const [errorAuditoria, setErrorAuditoria] = useState('');
+
+  const [agentesEstado, setAgentesEstado] = useState(null);
+  const [cargandoAgentes, setCargandoAgentes] = useState(false);
+  const [errorAgentes, setErrorAgentes] = useState('');
+  const [ejecutandoJob, setEjecutandoJob] = useState('');
+  const [ultimoResultadoJob, setUltimoResultadoJob] = useState(null);
+
+  const [notificacionesData, setNotificacionesData] = useState(null);
+  const [cargandoNotificaciones, setCargandoNotificaciones] = useState(false);
+  const [errorNotificaciones, setErrorNotificaciones] = useState('');
+  const [reintentandoNotifId, setReintentandoNotifId] = useState('');
+  const [ultimoResultadoRetry, setUltimoResultadoRetry] = useState(null);
+
   // Protección estricta: solo cuentas exclusivas con role === 'admin'
   React.useEffect(() => {
     if (!isLoggedIn) {
@@ -158,6 +179,88 @@ export function Panel() {
     };
   }, [esAdmin, usuario?.id]);
 
+  const cargarAuditoria = useCallback(async () => {
+    if (!esAdmin) return;
+    setCargandoAuditoria(true);
+    setErrorAuditoria('');
+    try {
+      const logs = await api.get('/admin/audit-logs');
+      setAuditoriaBackend(Array.isArray(logs) ? logs : []);
+    } catch (err) {
+      setErrorAuditoria(err?.message || 'No se pudieron cargar los registros de /api/admin/audit-logs.');
+    } finally {
+      setCargandoAuditoria(false);
+    }
+  }, [esAdmin]);
+
+  const cargarAgentes = useCallback(async () => {
+    if (!esAdmin) return;
+    setCargandoAgentes(true);
+    setErrorAgentes('');
+    try {
+      const data = await api.get('/admin/agents/status');
+      setAgentesEstado(data);
+    } catch (err) {
+      setErrorAgentes(err?.message || 'No se pudo cargar /api/admin/agents/status.');
+    } finally {
+      setCargandoAgentes(false);
+    }
+  }, [esAdmin]);
+
+  const cargarNotificaciones = useCallback(async () => {
+    if (!esAdmin) return;
+    setCargandoNotificaciones(true);
+    setErrorNotificaciones('');
+    try {
+      const data = await api.get('/admin/notifications');
+      setNotificacionesData(data);
+    } catch (err) {
+      setErrorNotificaciones(err?.message || 'No se pudo cargar /api/admin/notifications.');
+    } finally {
+      setCargandoNotificaciones(false);
+    }
+  }, [esAdmin]);
+
+  useEffect(() => {
+    if (!esAdmin) return;
+    if (tabActiva === 'auditoria') {
+      cargarAuditoria();
+    } else if (tabActiva === 'operaciones') {
+      cargarAgentes();
+      cargarNotificaciones();
+    }
+  }, [esAdmin, tabActiva, cargarAuditoria, cargarAgentes, cargarNotificaciones]);
+
+  const ejecutarJobAgente = async (jobName) => {
+    setEjecutandoJob(jobName);
+    setErrorAgentes('');
+    setUltimoResultadoJob(null);
+    try {
+      const res = await api.post(`/admin/agents/${encodeURIComponent(jobName)}/run`, {});
+      setUltimoResultadoJob(res);
+      await cargarAgentes();
+    } catch (err) {
+      setErrorAgentes(err?.message || `Error al ejecutar el job ${jobName}.`);
+    } finally {
+      setEjecutandoJob('');
+    }
+  };
+
+  const reintentarNotificacion = async (id) => {
+    setReintentandoNotifId(id);
+    setErrorNotificaciones('');
+    setUltimoResultadoRetry(null);
+    try {
+      const res = await api.post(`/admin/notifications/${encodeURIComponent(id)}/retry`, {});
+      setUltimoResultadoRetry({ id, res });
+      await cargarNotificaciones();
+    } catch (err) {
+      setErrorNotificaciones(err?.message || `No se pudo reintentar la notificación ${id}.`);
+    } finally {
+      setReintentandoNotifId('');
+    }
+  };
+
   const handleSolicitarCierre = () => setModalConfirmacionAbierto(true);
   const handleConfirmarSalida = () => {
     setModalConfirmacionAbierto(false);
@@ -175,7 +278,8 @@ export function Panel() {
     { id: 'fotos', label: t('panel.fotos'), icon: Camera, badge: t('panelExt.moderacionBadge') },
     { id: 'usuarios', label: t('panel.usuarios'), icon: Users, badge: `${usuarios.length}` },
     { id: 'incidencias', label: t('panel.incidencias'), icon: AlertTriangle, badge: `${incidencias.filter(i => i.estado !== 'Resuelta').length}` },
-    { id: 'auditoria', label: t('panel.auditoria'), icon: ShieldCheck, badge: t('panelExt.inmutableBadge') },
+    { id: 'auditoria', label: t('panel.auditoria'), icon: ShieldCheck, badge: auditoriaBackend.length ? `${auditoriaBackend.length}` : t('panelExt.inmutableBadge') },
+    { id: 'operaciones', label: 'Agentes & Cola', icon: Bot, badge: agentesEstado?.jobs?.length ? `${agentesEstado.jobs.length}` : undefined },
     { id: 'flota', label: t('panel.flota'), icon: Ambulance, badge: t('panelExt.unidadesBadge') },
     { id: 'ajustes', label: t('panel.ajustes'), icon: Sliders }
   ];
@@ -290,6 +394,7 @@ export function Panel() {
                 {tabActiva === 'usuarios' && t('panelExt.tabTitulos.usuarios')}
                 {tabActiva === 'incidencias' && t('panelExt.tabTitulos.incidencias')}
                 {tabActiva === 'auditoria' && t('panelExt.tabTitulos.auditoria')}
+                {tabActiva === 'operaciones' && 'Agentes Autónomos y Cola de Notificaciones'}
                 {tabActiva === 'flota' && t('panelExt.tabTitulos.flota')}
                 {tabActiva === 'ajustes' && t('panelExt.tabTitulos.ajustes')}
               </h1>
@@ -695,35 +800,105 @@ export function Panel() {
               ============================================================ */}
           {tabActiva === 'auditoria' && (
             <div className="space-y-4">
-              <div className="p-4 rounded-2xl bg-current/5 border border-current/10 text-xs flex items-center justify-between">
+              <div className="p-4 rounded-2xl bg-current/5 border border-current/10 text-xs flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <Lock className="w-4 h-4 text-emerald-500" />
                   <span>{t('panelExt.auditoriaBanner')}</span>
                 </div>
-                <span className="font-mono text-[11px] opacity-60">SHA-256 Enabled</span>
+                <div className="flex items-center gap-3">
+                  <span className="font-mono text-[11px] opacity-60">GET /api/admin/audit-logs</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    icon={RefreshCw}
+                    onClick={cargarAuditoria}
+                    disabled={cargandoAuditoria}
+                  >
+                    {cargandoAuditoria ? 'Cargando...' : 'Actualizar'}
+                  </Button>
+                </div>
               </div>
 
-              <Tabla
-                headers={[
-                  t('panelExt.thIdEvento'),
-                  t('panelExt.thFechaHora'),
-                  t('panelExt.thOpResp'),
-                  t('panelExt.thAccionEjec'),
-                  t('panelExt.thEntidadAfec'),
-                  t('panelExt.thHash')
-                ]}
-              >
-                {auditoria.map(a => (
-                  <Tr key={a.id}>
-                    <Td><span className="font-mono text-xs font-bold text-[#F27B91]">{a.id}</span></Td>
-                    <Td><span className="text-xs opacity-80">{a.fecha}</span></Td>
-                    <Td><span className="text-xs font-semibold">{a.operador}</span></Td>
-                    <Td><span className="text-xs font-bold">{a.accion}</span></Td>
-                    <Td><span className="text-xs">{a.entidad}</span></Td>
-                    <Td><span className="font-mono text-[10px] opacity-60 truncate max-w-[120px] block">{a.hash}</span></Td>
-                  </Tr>
-                ))}
-              </Tabla>
+              {errorAuditoria && (
+                <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{errorAuditoria}</span>
+                </div>
+              )}
+
+              {cargandoAuditoria && auditoriaBackend.length === 0 ? (
+                <Card className="p-6 text-xs text-center opacity-75">
+                  Consultando bitácora persistente del backend...
+                </Card>
+              ) : auditoriaBackend.length === 0 ? (
+                <Card className="p-6 text-xs text-center opacity-75">
+                  No hay registros en /api/admin/audit-logs todavía.
+                </Card>
+              ) : (
+                <Tabla
+                  headers={[
+                    t('panelExt.thIdEvento'),
+                    t('panelExt.thFechaHora'),
+                    'Actor',
+                    t('panelExt.thAccionEjec'),
+                    'Plan / Rev.',
+                    'Snapshot'
+                  ]}
+                >
+                  {auditoriaBackend.map((a) => (
+                    <Tr key={a.id}>
+                      <Td><span className="font-mono text-xs font-bold text-[#F27B91]">{a.id}</span></Td>
+                      <Td>
+                        <span className="text-xs opacity-80">
+                          {a.created_at ? new Date(a.created_at).toLocaleString() : '—'}
+                        </span>
+                      </Td>
+                      <Td><span className="font-mono text-xs font-semibold">{a.actor_id || 'sistema'}</span></Td>
+                      <Td><Badge variant="info">{a.change_type || 'cambio'}</Badge></Td>
+                      <Td>
+                        <span className="font-mono text-xs">
+                          {a.plan_id || '—'} {a.revision != null ? `(rev ${a.revision})` : ''}
+                        </span>
+                      </Td>
+                      <Td>
+                        <span className="font-mono text-[10px] opacity-70 truncate max-w-[200px] block">
+                          {a.snapshot ? JSON.stringify(a.snapshot) : '—'}
+                        </span>
+                      </Td>
+                    </Tr>
+                  ))}
+                </Tabla>
+              )}
+
+              {auditoria.length > 0 && (
+                <div className="space-y-2 pt-2">
+                  <p className="text-xs font-semibold opacity-70">
+                    Eventos locales de esta sesión UI (no persistidos en bitácora del servidor)
+                  </p>
+                  <Tabla
+                    headers={[
+                      t('panelExt.thIdEvento'),
+                      t('panelExt.thFechaHora'),
+                      t('panelExt.thOpResp'),
+                      t('panelExt.thAccionEjec'),
+                      t('panelExt.thEntidadAfec'),
+                      t('panelExt.thHash')
+                    ]}
+                  >
+                    {auditoria.map(a => (
+                      <Tr key={a.id}>
+                        <Td><span className="font-mono text-xs font-bold text-[#F27B91]">{a.id}</span></Td>
+                        <Td><span className="text-xs opacity-80">{a.fecha}</span></Td>
+                        <Td><span className="text-xs font-semibold">{a.operador}</span></Td>
+                        <Td><span className="text-xs font-bold">{a.accion}</span></Td>
+                        <Td><span className="text-xs">{a.entidad}</span></Td>
+                        <Td><span className="font-mono text-[10px] opacity-60 truncate max-w-[120px] block">{a.hash}</span></Td>
+                      </Tr>
+                    ))}
+                  </Tabla>
+                </div>
+              )}
             </div>
           )}
 
@@ -919,6 +1094,255 @@ export function Panel() {
           )}
 
           {tabActiva === 'fotos' && <ModeracionFotosPanel />}
+
+          {tabActiva === 'operaciones' && (
+            <div className="space-y-6">
+              {/* Agentes Autónomos */}
+              <Card className="p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-[#501228] flex items-center justify-center text-white">
+                      <Bot className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="font-serif font-bold text-base">Agentes Autónomos (/api/admin/agents/*)</h3>
+                      <p className="text-xs opacity-70">
+                        Estado del scheduler, historial de ejecución y disparo manual por job
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {agentesEstado && (
+                      <Badge variant={agentesEstado.scheduler_running ? 'success' : 'warning'}>
+                        {agentesEstado.scheduler_running ? 'Scheduler Activo' : 'Scheduler Detenido'}
+                      </Badge>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      icon={RefreshCw}
+                      onClick={cargarAgentes}
+                      disabled={cargandoAgentes}
+                    >
+                      {cargandoAgentes ? 'Actualizando...' : 'Actualizar agentes'}
+                    </Button>
+                  </div>
+                </div>
+
+                {errorAgentes && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>{errorAgentes}</span>
+                  </div>
+                )}
+
+                {ultimoResultadoJob && (
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs space-y-1">
+                    <div className="flex items-center gap-2 font-bold">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>
+                        Job ejecutado: {ultimoResultadoJob.job} ({ultimoResultadoJob.duration_ms} ms)
+                      </span>
+                    </div>
+                    <pre className="p-2 rounded bg-black/20 text-[11px] overflow-x-auto">
+                      {JSON.stringify(ultimoResultadoJob.result, null, 2)}
+                    </pre>
+                  </div>
+                )}
+
+                {cargandoAgentes && !agentesEstado ? (
+                  <p className="text-xs opacity-70">Cargando estado de agentes autónomos...</p>
+                ) : !agentesEstado?.jobs?.length ? (
+                  <p className="text-xs opacity-70">No se encontraron jobs registrados.</p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {agentesEstado.jobs.map((job) => (
+                      <div
+                        key={job.name}
+                        className="p-4 rounded-2xl border border-current/15 bg-current/[0.03] flex flex-col justify-between gap-3"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-bold">{job.name}</span>
+                            <Badge variant={job.active ? 'success' : 'info'}>
+                              {job.active ? 'Programado' : 'Manual'}
+                            </Badge>
+                          </div>
+                          {job.description && (
+                            <p className="text-xs opacity-80">{job.description}</p>
+                          )}
+                          <div className="flex flex-wrap gap-3 text-[11px] opacity-70 pt-1">
+                            <span>Intervalo: {job.interval_seconds ?? '—'} s</span>
+                            <span>Ejecuciones: {job.run_count ?? 0}</span>
+                            <span>Duración: {job.duration_ms ?? 0} ms</span>
+                          </div>
+                          <p className="text-[11px] opacity-65">
+                            Última ejecución: {job.last_run ? new Date(job.last_run).toLocaleString() : 'Nunca'}
+                          </p>
+                          {job.last_result && (
+                            <pre className="p-2 rounded-lg bg-slate-900 text-slate-100 text-[10px] overflow-x-auto max-h-24">
+                              {JSON.stringify(job.last_result, null, 2)}
+                            </pre>
+                          )}
+                        </div>
+
+                        <div className="flex justify-end">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="primary"
+                            icon={Play}
+                            disabled={ejecutandoJob === job.name}
+                            onClick={() => ejecutarJobAgente(job.name)}
+                          >
+                            {ejecutandoJob === job.name ? 'Ejecutando...' : 'Ejecutar ahora'}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+
+              {/* Cola de Notificaciones Outbox */}
+              <Card className="p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-[#501228] flex items-center justify-center text-white">
+                      <Bell className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="font-serif font-bold text-base">Cola de Notificaciones (/api/admin/notifications*)</h3>
+                      <p className="text-xs opacity-70">
+                        Estado de entregas Outbox y reintento manual para envíos fallidos o pendientes
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    icon={RefreshCw}
+                    onClick={cargarNotificaciones}
+                    disabled={cargandoNotificaciones}
+                  >
+                    {cargandoNotificaciones ? 'Actualizando...' : 'Actualizar cola'}
+                  </Button>
+                </div>
+
+                {errorNotificaciones && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>{errorNotificaciones}</span>
+                  </div>
+                )}
+
+                {ultimoResultadoRetry && (
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs space-y-1">
+                    <div className="flex items-center gap-2 font-bold">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>Reintento procesado para notificación {ultimoResultadoRetry.id}</span>
+                    </div>
+                    <pre className="p-2 rounded bg-black/20 text-[11px] overflow-x-auto">
+                      {JSON.stringify(ultimoResultadoRetry.res, null, 2)}
+                    </pre>
+                  </div>
+                )}
+
+                {notificacionesData?.stats && (
+                  <div className="flex flex-wrap gap-2">
+                    {Array.isArray(notificacionesData.stats)
+                      ? notificacionesData.stats.map((row, idx) => (
+                          <div
+                            key={row.status || idx}
+                            className="px-3 py-1.5 rounded-xl bg-current/5 border border-current/10 text-xs flex items-center gap-2"
+                          >
+                            <span className="font-semibold uppercase">{row.status || 'estado'}:</span>
+                            <span className="font-mono font-bold">{row.count ?? row.total ?? 0}</span>
+                          </div>
+                        ))
+                      : Object.entries(notificacionesData.stats).map(([clave, valor]) => (
+                          <div
+                            key={clave}
+                            className="px-3 py-1.5 rounded-xl bg-current/5 border border-current/10 text-xs flex items-center gap-2"
+                          >
+                            <span className="font-semibold uppercase">{clave}:</span>
+                            <span className="font-mono font-bold">{String(valor ?? 0)}</span>
+                          </div>
+                        ))}
+                  </div>
+                )}
+
+                {cargandoNotificaciones && !notificacionesData ? (
+                  <p className="text-xs opacity-70">Cargando cola de notificaciones...</p>
+                ) : !notificacionesData?.recent?.length ? (
+                  <p className="text-xs opacity-70">No hay notificaciones recientes en la cola Outbox.</p>
+                ) : (
+                  <Tabla
+                    headers={[
+                      'ID',
+                      'Destinatario',
+                      'Tipo',
+                      'Estado',
+                      'Intentos',
+                      'Último error',
+                      'Acción'
+                    ]}
+                  >
+                    {notificacionesData.recent.map((notif) => {
+                      const puedeReintentar = notif.status !== 'sent';
+                      return (
+                        <Tr key={notif.id}>
+                          <Td><span className="font-mono text-xs">{notif.id}</span></Td>
+                          <Td><span className="text-xs font-medium">{notif.recipient || '—'}</span></Td>
+                          <Td><span className="font-mono text-xs">{notif.type || '—'}</span></Td>
+                          <Td>
+                            <Badge
+                              variant={
+                                notif.status === 'sent'
+                                  ? 'success'
+                                  : notif.status === 'failed'
+                                    ? 'danger'
+                                    : 'warning'
+                              }
+                            >
+                              {notif.status}
+                            </Badge>
+                          </Td>
+                          <Td>
+                            <span className="font-mono text-xs">
+                              {notif.attempts ?? 0}{notif.max_attempts ? `/${notif.max_attempts}` : ''}
+                            </span>
+                          </Td>
+                          <Td>
+                            <span className="text-xs text-rose-500 max-w-[200px] truncate block">
+                              {notif.last_error || '—'}
+                            </span>
+                          </Td>
+                          <Td>
+                            {puedeReintentar ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                disabled={reintentandoNotifId === notif.id}
+                                onClick={() => reintentarNotificacion(notif.id)}
+                              >
+                                {reintentandoNotifId === notif.id ? 'Reintentando...' : 'Reintentar'}
+                              </Button>
+                            ) : (
+                              <span className="text-[11px] opacity-60">Enviada</span>
+                            )}
+                          </Td>
+                        </Tr>
+                      );
+                    })}
+                  </Tabla>
+                )}
+              </Card>
+            </div>
+          )}
         </div>
       </LayoutPanel>
     </PageWrapper>

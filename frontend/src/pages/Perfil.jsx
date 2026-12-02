@@ -16,7 +16,8 @@ import { api } from '../shared/services/api-client';
 import { useIdioma } from '../context/IdiomaContext';
 import { authService } from '../shared/services/auth-service';
 import { abrirConfiguracionCookies } from '../shared/utils/cookie-consent';
-import { obtenerFavoritosIds, obtenerPlanes } from '../servicios/almacenamientoCliente';
+import { obtenerFavoritosIds } from '../servicios/almacenamientoCliente';
+import { getSavedPlanCodes } from '../shared/services/social-plans-service';
 import {
   User,
   Dog,
@@ -71,7 +72,7 @@ export function Perfil({ embebido = false }) {
   const [mensajeBaja, setMensajeBaja] = useState('');
 
   const [favoritosCount, setFavoritosCount] = useState(() => obtenerFavoritosIds().length);
-  const [planesCount, setPlanesCount] = useState(() => obtenerPlanes().length);
+  const [planesCount, setPlanesCount] = useState(() => getSavedPlanCodes().length);
 
   // Estado del usuario conectado
   const [perfilUsuario, setPerfilUsuario] = useState({
@@ -111,7 +112,7 @@ export function Perfil({ embebido = false }) {
   useEffect(() => {
     const syncLocal = () => {
       setFavoritosCount(obtenerFavoritosIds().length);
-      setPlanesCount(obtenerPlanes().length);
+      setPlanesCount(getSavedPlanCodes().length);
     };
     window.addEventListener('gotox:favoritos', syncLocal);
     window.addEventListener('gotox:planes', syncLocal);
@@ -928,14 +929,15 @@ export function Perfil({ embebido = false }) {
                       setMensajeBaja('');
                       setEliminandoCuenta(true);
                       try {
-                        await api.post(
-                          '/auth/delete-account',
-                          tienePasswordLocal
-                            ? { password: claveBaja }
-                            : { confirmEmail: claveBaja.trim() }
-                        );
+                        const res = await authService.deleteAccount({
+                          email: perfilUsuario.correo,
+                          ...(tienePasswordLocal ? { password: claveBaja } : { confirmEmail: claveBaja.trim() })
+                        });
                         cerrarSesion();
-                        navigate('/', { replace: true });
+                        navigate('/acceso', {
+                          replace: true,
+                          state: { cuentaEliminadaRecibo: res.receiptId }
+                        });
                       } catch (err) {
                         setMensajeBaja(
                           err?.message ||

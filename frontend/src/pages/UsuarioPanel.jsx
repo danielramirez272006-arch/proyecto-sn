@@ -8,7 +8,8 @@ import { MiMascotaPage } from './MiMascotaPage';
 import { Perfil } from './Perfil';
 import { useSesion } from '../hooks/useSesion';
 import { useIdioma } from '../context/IdiomaContext';
-import { obtenerFavoritosIds, obtenerPlanes } from '../servicios/almacenamientoCliente';
+import { obtenerFavoritosIds } from '../servicios/almacenamientoCliente';
+import { getSavedPlanCodes } from '../shared/services/social-plans-service';
 import { Compass, Calendar, Heart, Dog, User } from 'lucide-react';
 
 const TABS_VALIDAS = ['cuenta', 'explorar', 'planes', 'favoritos', 'mascota'];
@@ -27,7 +28,7 @@ export function UsuarioPanel() {
 
   const [tabActiva, setTabActiva] = useState(initialTab);
   const [favoritosCount, setFavoritosCount] = useState(() => obtenerFavoritosIds().length);
-  const [planesCount, setPlanesCount] = useState(() => obtenerPlanes().length);
+  const [planesCount, setPlanesCount] = useState(() => getSavedPlanCodes().length);
 
   // Sincronizar si cambia ?tab=... en la URL
   useEffect(() => {
@@ -40,7 +41,7 @@ export function UsuarioPanel() {
   useEffect(() => {
     const actualizar = () => {
       setFavoritosCount(obtenerFavoritosIds().length);
-      setPlanesCount(obtenerPlanes().length);
+      setPlanesCount(getSavedPlanCodes().length);
     };
     window.addEventListener('gotox:favoritos', actualizar);
     window.addEventListener('gotox:planes', actualizar);

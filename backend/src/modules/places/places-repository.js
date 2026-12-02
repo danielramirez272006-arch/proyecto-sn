@@ -7,10 +7,12 @@ const CATALOG_CACHE_TTL_MS = 20 * 1000;
 class PlacesRepository {
   constructor() {
     this._cache = new Map();
+    this._findAllInFlight = new Map();
   }
 
   invalidateCache() {
     this._cache.clear();
+    this._findAllInFlight.clear();
   }
 
   _getCached(key) {
@@ -111,30 +113,43 @@ class PlacesRepository {
     const cached = this._getCached(cacheKey);
     if (cached) return cached;
 
-    let sql = 'SELECT * FROM places WHERE 1=1';
-    const params = [];
-
-    if (category) {
-      sql += ' AND category = ?';
-      params.push(category);
-    }
-    if (verifiedOnly) {
-      sql += ' AND (verified_by_admin IS TRUE OR verified_by_admin = 1)';
-    }
-    if (search) {
-      sql += ' AND (name LIKE ? OR address LIKE ? OR district LIKE ?)';
-      const term = `%${search}%`;
-      params.push(term, term, term);
+    if (this._findAllInFlight.has(cacheKey)) {
+      return this._findAllInFlight.get(cacheKey);
     }
 
-    sql += ' ORDER BY verified_by_admin DESC, name ASC LIMIT ? OFFSET ?';
-    params.push(limit, offset);
+    const promise = (async () => {
+      let sql = 'SELECT * FROM places WHERE 1=1';
+      const params = [];
 
-    const rows = await query(sql, params);
-    const deserialized = rows.map(r => this.deserialize(r));
-    const enriched = await this._attachApprovedPhotos(deserialized);
-    this._setCached(cacheKey, enriched);
-    return enriched;
+      if (category) {
+        sql += ' AND category = ?';
+        params.push(category);
+      }
+      if (verifiedOnly) {
+        sql += ' AND (verified_by_admin IS TRUE OR verified_by_admin = 1)';
+      }
+      if (search) {
+        sql += ' AND (name LIKE ? OR address LIKE ? OR district LIKE ?)';
+        const term = `%${search}%`;
+        params.push(term, term, term);
+      }
+
+      sql += ' ORDER BY verified_by_admin DESC, name ASC LIMIT ? OFFSET ?';
+      params.push(limit, offset);
+
+      const rows = await query(sql, params);
+      const deserialized = rows.map((r) => this.deserialize(r));
+      const enriched = await this._attachApprovedPhotos(deserialized);
+      this._setCached(cacheKey, enriched);
+      return enriched;
+    })();
+
+    this._findAllInFlight.set(cacheKey, promise);
+    try {
+      return await promise;
+    } finally {
+      this._findAllInFlight.delete(cacheKey);
+    }
   }
 
   async findPaginated({
@@ -247,8 +262,8 @@ class PlacesRepository {
 
   async create(placeData) {
     const id = placeData.id || `plc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const metadataStr = typeof placeData.attributes_metadata === 'object' 
-      ? JSON.stringify(placeData.attributes_metadata) 
+    const metadataStr = typeof placeData.attributes_metadata === 'object'
+      ? JSON.stringify(placeData.attributes_metadata)
       : (placeData.attributes_metadata || '{}');
 
     await execute(
@@ -310,8 +325,8 @@ class PlacesRepository {
     if (!row) return null;
     let metadata = {};
     try {
-      metadata = typeof row.attributes_metadata === 'string' 
-        ? JSON.parse(row.attributes_metadata) 
+      metadata = typeof row.attributes_metadata === 'string'
+        ? JSON.parse(row.attributes_metadata)
         : (row.attributes_metadata || {});
     } catch {
       metadata = {};

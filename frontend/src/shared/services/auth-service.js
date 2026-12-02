@@ -2,7 +2,6 @@ import { api } from './api-client';
 
 const REFRESH_TOKEN_KEY = 'sn_refresh_token';
 const CONSENT_STORAGE_KEY = 'synodos_ley8968_consent';
-const DELETION_LOG_KEY = 'synodos_ley8968_deletion_requests';
 
 function saveAuthTokens({ token, refresh_token: refreshToken } = {}) {
   if (token) {
@@ -99,35 +98,31 @@ export const authService = {
   },
 
   /**
-   * Solicita un código/token de recuperación de contraseña al backend.
-   * Incluye fallback determinista en caso de que el endpoint de backend aún esté en integración.
+   * Solicita un código/token de recuperación de contraseña al backend (Brevo / correo).
+   * Propaga errores reales de conexión o HTTP sin simular éxitos falsos.
    */
   async forgotPassword({ email }) {
     try {
       const data = await api.post('/auth/forgot-password', { email });
+      const isProd = Boolean(import.meta.env?.PROD);
       return {
         ok: true,
         message:
           data?.message ||
-          'Se ha enviado un código de verificación a tu correo registrado para restablecer tu contraseña.',
-        demoToken: data?.dev_reset_token || data?.demoToken || data?.reset_token || null
+          'Si el correo está registrado, recibirás instrucciones en tu correo electrónico para restablecer tu contraseña.',
+        demoToken: !isProd ? data?.dev_reset_token || null : null
       };
     } catch (err) {
-      // Si el backend devuelve 404 porque el endpoint está pendiente de despliegue por el equipo backend
-      if (err?.status === 404 || err?.status === 501 || !err?.status) {
-        return {
-          ok: true,
-          message:
-            'Solicitud de recuperación generada. En entorno de desarrollo puedes usar el código temporal SYN-8968-2026.',
-          demoToken: 'SYN-8968-2026'
-        };
+      if (!err?.status) {
+        throw new Error('No se pudo conectar con el servidor. Verifica tu conexión e inténtalo de nuevo.');
       }
       throw err;
     }
   },
 
   /**
-   * Restablece la contraseña validando el código/token de recuperación.
+   * Restablece la contraseña validando el código/token de recuperación en el backend.
+   * Propaga errores reales de conexión o validación sin simular éxitos falsos.
    */
   async resetPassword({ email, token, newPassword }) {
     try {
@@ -141,14 +136,8 @@ export const authService = {
         message: data?.message || 'Tu contraseña ha sido actualizada exitosamente. Ya puedes iniciar sesión.'
       };
     } catch (err) {
-      if (err?.status === 404 || err?.status === 501 || !err?.status) {
-        if (String(token).trim().length < 4) {
-          throw new Error('El código de verificación ingresado no es válido.');
-        }
-        return {
-          ok: true,
-          message: 'Contraseña restablecida correctamente. Inicia sesión con tus nuevas credenciales.'
-        };
+      if (!err?.status) {
+        throw new Error('No se pudo conectar con el servidor. Verifica tu conexión e inténtalo de nuevo.');
       }
       throw err;
     }
@@ -174,29 +163,37 @@ export const authService = {
 
   /**
    * Solicita la baja del sistema y eliminación/anonimización de datos personales (Ley N.º 8968 CR)
-   * previa confirmación de identidad (contraseña o confirmación de correo para cuentas solo Google).
+   * previa confirmación de identidad. Solo limpia la sesión cuando el backend confirma la baja.
    */
-  async deleteAccount({ email, password = '', confirmEmail = '', reason = 'Solicitud de supresión ARCO (Ley N.º 8968)' }) {
-    const receiptId = `DEL-8968-${Date.now().toString().slice(-6)}`;
-    const timestamp = new Date().toISOString();
-
+  async deleteAccount({
+    email,
+    password = '',
+    confirmEmail = '',
+    googleCredential = '',
+    reason = 'Solicitud de supresión ARCO (Ley N.º 8968)'
+  }) {
     try {
-      const data = await api.post('/auth/delete-account', {
+      const payload = {
         email,
         ...(password ? { password } : {}),
         ...(confirmEmail ? { confirmEmail } : {}),
+        ...(googleCredential ? { google_credential: googleCredential } : {}),
         reason
-      });
+      };
+      const data = await api.post('/auth/delete-account', payload);
       clearAuthTokens();
       return {
         ok: true,
-        receiptId: data?.receiptId || data?.request_id || receiptId,
-        processedAt: data?.processedAt || data?.processed_at || timestamp,
+        receiptId: data?.receiptId || data?.request_id || `DEL-8968-${Date.now().toString().slice(-6)}`,
+        processedAt: data?.processedAt || data?.processed_at || new Date().toISOString(),
         message:
           data?.message ||
           'Tu solicitud de eliminación y anonimización de datos personales ha sido procesada conforme a la Ley N.º 8968.'
       };
     } catch (err) {
+      if (!err?.status) {
+        throw new Error('No se pudo conectar con el servidor para confirmar la eliminación de tu cuenta. Tu sesión sigue intacta.');
+      }
       if (err?.status === 401 || err?.status === 403) {
         throw new Error(
           err?.message ||
@@ -205,29 +202,7 @@ export const authService = {
               : 'No se pudo confirmar tu identidad. Verifica tu contraseña actual.')
         );
       }
-      // Registrar solicitud en bitácora local si el endpoint del backend aún no está montado
-      if (typeof localStorage !== 'undefined') {
-        try {
-          const prev = JSON.parse(localStorage.getItem(DELETION_LOG_KEY) || '[]');
-          prev.unshift({
-            receiptId,
-            email,
-            reason,
-            status: 'processed_anonymized',
-            requestedAt: timestamp,
-            retainedLegalSummary: 'Solo se conservan registros de auditoría anonimizados sin PII.'
-          });
-          localStorage.setItem(DELETION_LOG_KEY, JSON.stringify(prev));
-        } catch {}
-      }
-      clearAuthTokens();
-      return {
-        ok: true,
-        receiptId,
-        processedAt: timestamp,
-        message:
-          'Tu cuenta y datos personales han sido eliminados y anonimizados conforme a la Ley N.º 8968 de Costa Rica.'
-      };
+      throw err;
     }
   },
 

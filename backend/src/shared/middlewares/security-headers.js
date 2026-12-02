@@ -23,24 +23,25 @@ function securityHeaders(req, res, next) {
       "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     );
   } else if (!esDocumentacion) {
-    // CSP endurecida para el SPA compilado (React + Leaflet OSM + Google Sign-In + fotos de Supabase Storage)
-    res.setHeader(
-      'Content-Security-Policy',
-      [
-        "default-src 'self'",
-        "script-src 'self' https://accounts.google.com/gsi/client",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
-        "font-src 'self' https://fonts.gstatic.com data:",
-        "img-src 'self' data: blob: https://*.supabase.co https://*.googleusercontent.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
-        "connect-src 'self' https://*.supabase.co https://accounts.google.com/gsi/",
-        "frame-src https://accounts.google.com/gsi/",
-        "media-src 'self' blob: https://*.supabase.co",
-        "object-src 'none'",
-        "frame-ancestors 'none'",
-        "base-uri 'self'",
-        "form-action 'self'"
-      ].join('; ')
-    );
+    // CSP endurecida para el SPA compilado (React + Leaflet OSM + Google Sign-In + YouTube nocookie + fotos Supabase/DogCEO)
+    const spaCsp = [
+      "default-src 'self'",
+      "script-src 'self' https://accounts.google.com/gsi/client",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
+      "font-src 'self' https://fonts.gstatic.com data:",
+      "img-src 'self' data: blob: https://*.supabase.co https://*.googleusercontent.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://img.youtube.com https://i.ytimg.com https://images.dog.ceo",
+      "connect-src 'self' https://*.supabase.co https://accounts.google.com/gsi/",
+      "frame-src https://accounts.google.com/gsi/ https://www.youtube-nocookie.com",
+      "media-src 'self' blob: https://*.supabase.co",
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'"
+    ];
+    if (process.env.NODE_ENV === 'production') {
+      spaCsp.push('upgrade-insecure-requests');
+    }
+    res.setHeader('Content-Security-Policy', spaCsp.join('; '));
   }
 
   if (url.startsWith('/api/admin') || url.startsWith('/api/auth')) {

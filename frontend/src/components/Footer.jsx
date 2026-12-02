@@ -62,6 +62,11 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/minijuego" className="hover:text-[#501228] transition-colors font-medium">
+                  Minijuego Dino &amp; Perrito
+                </Link>
+              </li>
+              <li>
                 <Link to={isLoggedIn ? "/usuario?tab=cuenta" : "/acceso"} className="hover:text-[#501228] transition-colors">
                   {t('footer.bovedaPasaporte')}
                 </Link>

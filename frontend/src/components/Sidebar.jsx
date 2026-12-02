@@ -20,7 +20,8 @@ import {
   Shield,
   PanelLeftClose,
   PanelLeftOpen,
-  Accessibility
+  Accessibility,
+  Gamepad2
 } from 'lucide-react';
 import { useSesion } from '../hooks/useSesion';
 import { useTema } from '../context/TemaContext';
@@ -53,6 +54,7 @@ export function Sidebar({ compacta = false, onToggleCompacta }) {
     { nombre: t('nav.mapa'), ruta: '/mapa', icon: Map, badge: 'GAM' },
     { nombre: t('nav.terrazas'), ruta: '/terrazas', icon: Coffee },
     { nombre: t('nav.copiloto'), ruta: '/copiloto', icon: Sparkles },
+    { nombre: 'Minijuego', ruta: '/minijuego', icon: Gamepad2, badge: 'Arcade' },
     { nombre: t('nav.nosotros'), ruta: '/nosotros', icon: Users },
     ...(isLoggedIn
       ? [{ nombre: t('nav.boveda'), ruta: '/usuario', icon: ShieldCheck, badge: t('nav.activoBadge') }]

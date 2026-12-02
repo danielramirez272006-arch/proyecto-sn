@@ -160,15 +160,23 @@ export function Panel() {
     let activo = true;
     api
       .get('/admin/users')
-      .then((list) => {
-        if (!activo || !Array.isArray(list) || list.length === 0) return;
+      .then((resp) => {
+        const list = Array.isArray(resp) ? resp : Array.isArray(resp?.users) ? resp.users : [];
+        if (!activo || list.length === 0) return;
+        const mapRolLabel = (role) => {
+          if (role === 'admin') return 'Administrador General';
+          if (role === 'organizer') return 'Organizador';
+          if (role === 'merchant' || role === 'business_owner') return 'Comercio Aliado';
+          return 'Usuario GoToX';
+        };
         setUsuarios(
           list.map((u) => ({
             id: u.id,
             nombre: u.name,
             email: u.email,
-            rol: u.role === 'admin' ? 'Administrador General' : 'Usuario GoToX',
-            estado: 'Activo',
+            rolRaw: u.role,
+            rol: mapRolLabel(u.role),
+            estado: u.role === 'guest' ? 'Eliminado' : 'Activo',
             sesion: u.id === usuario?.id ? 'En línea' : 'Registrado'
           }))
         );
@@ -348,8 +356,31 @@ export function Panel() {
     );
   };
 
-  const cambiarRolUsuario = (userId, nuevoRol) => {
-    setUsuarios(prev => prev.map(u => u.id === userId ? { ...u, rol: nuevoRol } : u));
+  const [mensajeRolUsuario, setMensajeRolUsuario] = useState('');
+
+  const cambiarRolUsuario = async (userId, nuevoRol) => {
+    const mapLabelToBackendRole = (label) => {
+      if (label === 'Administrador General') return 'admin';
+      if (label === 'Organizador') return 'organizer';
+      if (label === 'Comercio Aliado') return 'business_owner';
+      return 'client';
+    };
+
+    const previo = usuarios.find((u) => u.id === userId);
+    setMensajeRolUsuario('');
+    setUsuarios((prev) => prev.map((u) => (u.id === userId ? { ...u, rol: nuevoRol } : u)));
+
+    try {
+      const backendRole = mapLabelToBackendRole(nuevoRol);
+      await api.patch(`/admin/users/${encodeURIComponent(userId)}/role`, { role: backendRole });
+      setMensajeRolUsuario(`Rol actualizado en Supabase para ${previo?.email || userId} (${backendRole}).`);
+      setTimeout(() => setMensajeRolUsuario(''), 3500);
+    } catch (err) {
+      if (previo) {
+        setUsuarios((prev) => prev.map((u) => (u.id === userId ? { ...u, rol: previo.rol } : u)));
+      }
+      setMensajeRolUsuario(err?.message || 'No se pudo guardar el cambio de rol en el servidor.');
+    }
   };
 
   const alternarEstadoUsuario = (userId) => {
@@ -668,12 +699,18 @@ export function Panel() {
               ============================================================ */}
           {tabActiva === 'usuarios' && (
             <div className="space-y-4">
-              <div className="p-4 rounded-2xl bg-current/5 border border-current/10 text-xs flex items-center justify-between">
+              <div className="p-4 rounded-2xl bg-current/5 border border-current/10 text-xs flex items-center justify-between gap-2 flex-wrap">
                 <span>
                   {t('panelExt.operadoresTotalTxt')} <strong>{t('panelExt.cuentasAutorizadas', { n: usuarios.length })}</strong>.
                 </span>
                 <span className="text-emerald-500 font-semibold">{t('panelExt.cuentasPbkdf2')}</span>
               </div>
+
+              {mensajeRolUsuario && (
+                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-500 text-xs font-medium">
+                  {mensajeRolUsuario}
+                </div>
+              )}
 
               <Tabla
                 headers={[
@@ -698,11 +735,15 @@ export function Panel() {
                       <select
                         value={u.rol}
                         aria-label={t('panelExt.thRol')}
+                        disabled={u.id === usuario?.id}
+                        title={u.id === usuario?.id ? 'No puedes cambiar tu propio rol administrativo' : 'Cambiar rol en Supabase'}
                         onChange={(e) => cambiarRolUsuario(u.id, e.target.value)}
-                        className="text-xs p-1.5 rounded-lg border border-current/20 bg-transparent outline-none font-semibold"
+                        className="text-xs p-1.5 rounded-lg border border-current/20 bg-transparent outline-none font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
                       >
                         <option value="Administrador General">{t('panelExt.rolesLista.admin')}</option>
                         <option value="Usuario GoToX">{t('panelExt.rolesLista.usuario')}</option>
+                        <option value="Organizador">Organizador</option>
+                        <option value="Comercio Aliado">Comercio Aliado</option>
                         <option value="Inspector Ambiental">{t('panelExt.rolesLista.inspector')}</option>
                         <option value="Coordinadora Veterinaria">{t('panelExt.rolesLista.vet')}</option>
                         <option value="Tutor Certificado">{t('panelExt.rolesLista.tutor')}</option>

@@ -40,9 +40,10 @@ const AGENT_REGISTRY = {
         prompt: fullPrompt,
         systemInstruction: 'Eres Argos, asistente de bienestar animal y rutas pet-friendly de Synodos en Costa Rica. Prioriza el contexto verificado de Synodos y responde en JSON breve.'
       }).catch(() => null);
+      const usedFallback = !res || String(res?.provider || '').toLowerCase().includes('fallback');
       return {
         reply: res?.reply || res?.summary || res?.recommendation || 'Para pasear con tu mascota en el GAM, verifica sombra en aceras y lleva hidratación.',
-        mode: res?.source || 'heuristic_fallback',
+        mode: usedFallback ? 'heuristic_fallback' : (res?.source || 'google_gemini_cloud'),
         rag_sources_count: (rag.documents?.length || 0) + (rag.places?.length || 0),
       };
     },

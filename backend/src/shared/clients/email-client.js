@@ -126,7 +126,11 @@ class EmailClient {
     }
 
     const cfg = this.getConfig();
-    const useBrevo = this.isBrevoConfigured() && (!env.isTest || forceTransport);
+    const brevoConfigured = this.isBrevoConfigured();
+    if (env.isProd && !brevoConfigured) {
+      throw new Error('EMAIL_PROVIDER_NOT_CONFIGURED: Brevo no está configurado en producción');
+    }
+    const useBrevo = brevoConfigured && (!env.isTest || forceTransport);
     const sentAt = new Date().toISOString();
 
     let messageId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -154,9 +158,14 @@ class EmailClient {
       status: 'DELIVERED',
     };
 
-    this.sentEmails.push(emailRecord);
-    if (this.sentEmails.length > 200) {
-      this.sentEmails.shift();
+    // Keep captured messages only outside production. Password reset messages contain
+    // the raw one-time code, so retaining their payload in a long-lived process is
+    // unnecessary exposure (even when the buffer is bounded).
+    if (!env.isProd) {
+      this.sentEmails.push(emailRecord);
+      if (this.sentEmails.length > 200) {
+        this.sentEmails.shift();
+      }
     }
 
     return { ok: true, provider, messageId: emailRecord.id, timestamp: emailRecord.sentAt };

@@ -1,8 +1,29 @@
 const outboxRepository = require('./outbox-repository');
 const emailClient = require('../../shared/clients/email-client');
+const { encryptEmailPayload, decryptEmailPayload } = require('./secure-email-payload');
 const { execute, query } = require('../../shared/config/database');
 
 class NotificationService {
+  async queuePasswordResetEmail({ userId, tokenId, recipientEmail, name, resetCode, resetUrl, templateId }) {
+    const idempotencyKey = `password_reset_${tokenId}`;
+    const payload = encryptEmailPayload({
+      userId,
+      tokenId,
+      name: name || 'explorador',
+      resetCode,
+      resetUrl,
+      templateId: Number.isInteger(Number(templateId)) ? Number(templateId) : null,
+    });
+
+    await outboxRepository.enqueue({
+      recipient: recipientEmail,
+      type: 'password_reset',
+      payload,
+      idempotencyKey,
+    });
+    return { queued: true, idempotencyKey };
+  }
+
   async queueProposalNotification(plan, proposal, recipientEmail) {
     const idempotencyKey = `pending_prop_${plan.id}_prop${proposal.id}_${recipientEmail}`;
     const payload = {
@@ -43,6 +64,64 @@ class NotificationService {
 
     for (const item of batch) {
       try {
+        if (item.type === 'password_reset') {
+          const reset = decryptEmailPayload(item.payload);
+          const activeTokens = await query(
+            `SELECT id FROM password_reset_tokens
+             WHERE id = ? AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP`,
+            [reset.tokenId]
+          );
+          if (!activeTokens || activeTokens.length === 0) {
+            await outboxRepository.markSent(item.id);
+            results.push({ id: item.id, status: 'expired_or_superseded' });
+            continue;
+          }
+
+          const safeName = String(reset.name || 'explorador')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+          const subject = 'Recuperaci\u00f3n de contrase\u00f1a - Synodos Pet OS';
+          const text = [
+            `Hola ${reset.name || 'explorador'},`,
+            '',
+            'Solicitaste restablecer tu contrase\u00f1a en Synodos Pet OS.',
+            `Tu c\u00f3digo temporal (v\u00e1lido por 15 minutos) es: ${reset.resetCode}`,
+            '',
+            `Ingresa a ${reset.resetUrl} para completar el cambio.`,
+            'Si no realizaste esta solicitud, puedes ignorar este correo de forma segura.',
+          ].join('\n');
+          const html = `<div style="font-family: sans-serif; max-width: 520px; margin: 0 auto; padding: 24px;"><h2>Synodos Pet OS</h2><p>Hola <strong>${safeName}</strong>, solicitaste restablecer tu contrase\u00f1a.</p><p>Tu c\u00f3digo temporal (v\u00e1lido por 15 minutos):</p><p style="font-family: monospace; font-size: 18px;"><strong>${reset.resetCode}</strong></p><p><a href="${reset.resetUrl}">Completar el cambio de contrase\u00f1a</a></p><p>Si no realizaste esta solicitud, puedes ignorar este correo.</p></div>`;
+
+          await emailClient.sendMail({
+            to: item.recipient,
+            toName: reset.name,
+            subject,
+            text,
+            html,
+            templateId: reset.templateId,
+            params: {
+              NAME: reset.name,
+              RESET_CODE: reset.resetCode,
+              RESET_URL: reset.resetUrl,
+            },
+            idempotencyKey: item.idempotency_key,
+            tags: ['auth', 'password-reset'],
+          });
+          await outboxRepository.markSent(item.id);
+          await execute(
+            `UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP
+             WHERE user_id = ? AND id <> ? AND used_at IS NULL`,
+            [reset.userId, reset.tokenId]
+          ).catch((err) => {
+            console.warn('[EmailWorker] Could not invalidate earlier recovery codes:', err.message);
+          });
+          results.push({ id: item.id, status: 'sent' });
+          continue;
+        }
+
         let subject = 'Actualización sobre tu salida grupal';
         let body = '';
 

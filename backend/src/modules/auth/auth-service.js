@@ -13,6 +13,7 @@ const {
 } = require('../../shared/middlewares/auth-role-guard');
 const auditService = require('../../shared/audit/audit-service');
 const emailClient = require('../../shared/clients/email-client');
+const notificationService = require('../notifications/notification-service');
 const { encryptColumnValue, decryptColumnValue } = require('../../models');
 
 // Cuentas exclusivas administrativas y usuarios demo de desarrollo
@@ -1091,15 +1092,7 @@ class AuthService {
     const tokenId = `prt_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
 
-    // Invalidar cualquier código previo activo de este usuario para que solo exista 1 código vigente a la vez
-    await execute(
-      `UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL`,
-      [user.id]
-    ).catch(() => {});
-    if (this._resetFailCounts) {
-      this._resetFailCounts.delete(user.id);
-    }
-
+    // Keep the previous code valid until Brevo accepts the new recovery email.
     await execute(
       `INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at)
        VALUES (?, ?, ?, ?)`,
@@ -1135,37 +1128,86 @@ class AuthService {
       </div>
     `.trim();
 
-    // Correo transaccional directo. La cola de notificaciones se reserva para los flujos demostrativos.
+    // Production queues an encrypted payload; local runs keep direct delivery.
     const resetTemplateId = parseInt(
       process.env.BREVO_RESET_TEMPLATE_ID || String(env.email?.resetTemplateId || '0'),
       10
     ) || null;
-    try {
-      const mailResult = await emailClient.sendMail({
-        to: user.email,
-        toName: user.name || '',
-        subject: resetSubject,
-        text: resetText,
-        html: resetHtml,
-        templateId: resetTemplateId,
-        params: {
-          NAME: user.name || 'explorador',
-          RESET_CODE: rawToken,
-          RESET_URL: resetUrl,
-        },
-        idempotencyKey: emailIdempotencyKey,
-        tags: ['auth', 'password-reset'],
+    let emailAccepted = false;
+    if (env.isProd) {
+      try {
+        await notificationService.queuePasswordResetEmail({
+          userId: user.id,
+          tokenId,
+          recipientEmail: user.email,
+          name: user.name || 'explorador',
+          resetCode: rawToken,
+          resetUrl,
+          templateId: resetTemplateId,
+        });
+        emailAccepted = true;
+      } catch (queueErr) {
+        await execute(
+          `UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ? AND used_at IS NULL`,
+          [tokenId]
+        ).catch((cleanupErr) => {
+          console.error('[Auth] Could not invalidate the unqueued recovery code:', cleanupErr.message);
+        });
+        console.warn('[Auth] Could not queue password recovery email:', queueErr.message);
+      }
+    } else {
+      try {
+        await emailClient.sendMail({
+          to: user.email,
+          toName: user.name || '',
+          subject: resetSubject,
+          text: resetText,
+          html: resetHtml,
+          templateId: resetTemplateId,
+          params: {
+            NAME: user.name || 'explorador',
+            RESET_CODE: rawToken,
+            RESET_URL: resetUrl,
+          },
+          idempotencyKey: emailIdempotencyKey,
+          tags: ['auth', 'password-reset'],
+        });
+        emailAccepted = true;
+      } catch (mailErr) {
+        await execute(
+          `UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE id = ? AND used_at IS NULL`,
+          [tokenId]
+        ).catch((cleanupErr) => {
+          console.error('[Auth] Could not invalidate the unsent recovery code:', cleanupErr.message);
+        });
+        console.warn('[Auth] Password recovery email failed:', mailErr.message);
+      }
+    }
+
+    if (emailAccepted && this._resetFailCounts) {
+      this._resetFailCounts.delete(user.id);
+    }
+
+    if (emailAccepted && !env.isProd) {
+      await execute(
+        `UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP
+         WHERE user_id = ? AND id <> ? AND used_at IS NULL`,
+        [user.id, tokenId]
+      ).catch((invalidateErr) => {
+        console.warn('[Auth] Could not invalidate earlier recovery codes:', invalidateErr.message);
       });
-    } catch (mailErr) {
-      console.warn('[Auth] No se pudo enviar correo de recuperación vía proveedor:', mailErr.message);
     }
 
     await auditService.record({
       userId: user.id,
-      action: 'PASSWORD_RESET_REQUESTED',
+      action: !emailAccepted
+        ? 'PASSWORD_RESET_EMAIL_FAILED'
+        : (env.isProd ? 'PASSWORD_RESET_EMAIL_QUEUED' : 'PASSWORD_RESET_REQUESTED'),
       resource: 'password_reset_tokens',
-      resourceId: tokenId,
-      details: { expires_at: expiresAt },
+      resourceId: emailAccepted ? tokenId : undefined,
+      details: emailAccepted
+        ? { expires_at: expiresAt, queued: env.isProd }
+        : { token_invalidated: true },
       req
     }).catch(() => {});
 
@@ -1174,7 +1216,7 @@ class AuthService {
       expires_in_minutes: 15,
       message: 'Si el correo está registrado, recibirás instrucciones para restablecer tu contraseña.'
     };
-    if (!env.isProd) {
+    if (!env.isProd && emailAccepted) {
       response.dev_reset_token = rawToken;
     }
     return response;

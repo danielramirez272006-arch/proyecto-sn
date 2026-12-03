@@ -19,7 +19,7 @@ services:
       - key: BCRYPT_ROUNDS
         value: "12"
       - key: GEMINI_MODEL
-        value: gemini-3.1-flash-lite
+        value: gemini-3.5-flash-lite
       - key: JWT_SECRET
         generateValue: true
       - key: PASSWORD_PEPPER

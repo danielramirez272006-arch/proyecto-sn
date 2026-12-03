@@ -46,7 +46,7 @@ const env = {
   },
   gemini: {
     apiKey: process.env.GEMINI_API_KEY || '',
-    model: process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
+    model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
     freeTierDailyQuota: parseInt(process.env.GEMINI_DAILY_QUOTA || '1500', 10),
   },
   youtube: {

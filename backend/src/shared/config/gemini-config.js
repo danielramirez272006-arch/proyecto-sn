@@ -6,7 +6,7 @@ const { execute } = require('./database');
 class GeminiSafeClient {
   constructor() {
     this.apiKey = env.gemini?.apiKey || process.env.GEMINI_API_KEY || '';
-    this.model = env.gemini?.model || process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
+    this.model = env.gemini?.model || process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     this.dailyLimit = env.gemini?.freeTierDailyQuota || 1500;
     this.baseUrl = 'https://generativelanguage.googleapis.com/v1beta';
     this.currentDate = new Date().toISOString().slice(0, 10);
@@ -57,6 +57,42 @@ class GeminiSafeClient {
     return this.requestCountToday < this.dailyLimit;
   }
 
+  async _requestGenerateContent(model, bodyPayload, timeoutMs = this.timeoutMs) {
+    let lastError;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const response = await fetch(
+          `${this.baseUrl}/models/${model}:generateContent?key=${this.apiKey}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(bodyPayload),
+            signal: AbortSignal.timeout(timeoutMs),
+          }
+        );
+
+        if (response.ok) return await response.json();
+
+        const errorText = await response.text().catch(() => '');
+        const error = new Error(`Gemini API responded with ${response.status}: ${errorText.slice(0, 500)}`);
+        error.status = response.status;
+        lastError = error;
+        const retryable = response.status === 429 || response.status >= 500;
+        if (!retryable || attempt === 1) throw error;
+
+        const retryAfterMs = Math.min(3000, Math.max(0, Number(response.headers.get('retry-after')) * 1000));
+        const delayMs = retryAfterMs || (350 * (2 ** attempt) + Math.floor(Math.random() * 250));
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      } catch (err) {
+        lastError = err;
+        const retryable = !Number.isInteger(err.status) || err.status === 429 || err.status >= 500;
+        if (!retryable || attempt === 1) throw err;
+        await new Promise((resolve) => setTimeout(resolve, 350 * (2 ** attempt) + Math.floor(Math.random() * 250)));
+      }
+    }
+    throw lastError || new Error('Gemini request failed');
+  }
+
   async generateJson({ prompt, systemInstruction, model = null, temperature = null }) {
     if (!this.checkQuota()) {
       console.warn('[Gemini Client] Cuota diaria de Gemini alcanzada. Usando motor heurístico local de respaldo.');
@@ -74,7 +110,6 @@ class GeminiSafeClient {
       metricsCollector.recordGeminiCall(false);
 
       const activeModel = model || this.model;
-      const endpoint = `${this.baseUrl}/models/${activeModel}:generateContent?key=${this.apiKey}`;
 
       const bodyPayload = {
         contents: [
@@ -96,25 +131,22 @@ class GeminiSafeClient {
         };
       }
 
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bodyPayload),
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        throw new Error(`Gemini API respondió con estado ${response.status}: ${errorText}`);
+      const candidateModels = [activeModel, 'gemini-3.5-flash-lite']
+        .filter((candidate, index, list) => list.indexOf(candidate) === index);
+      let lastError;
+      for (const candidateModel of candidateModels) {
+        try {
+          const json = await this._requestGenerateContent(candidateModel, bodyPayload, this.timeoutMs);
+          const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!rawText) throw new Error('Gemini returned an empty response');
+          return this._safeParseJson(rawText);
+        } catch (err) {
+          lastError = err;
+          const canFailover = !Number.isInteger(err.status) || err.status === 404 || err.status === 429 || err.status >= 500;
+          if (!canFailover) throw err;
+        }
       }
-
-      const json = await response.json();
-      const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawText) {
-        throw new Error('Respuesta vacía recibida de Gemini API');
-      }
-
-      return this._safeParseJson(rawText);
+      throw lastError || new Error('Gemini request failed');
     } catch (err) {
       console.warn(`[Gemini Client] Fallo en la llamada a Gemini (${err.message}). Activando motor heurístico local de respaldo.`);
       metricsCollector.recordGeminiCall(true);
@@ -156,7 +188,6 @@ class GeminiSafeClient {
       metricsCollector.recordGeminiCall(false);
 
       let activeModel = model || this.model;
-      let endpoint = `${this.baseUrl}/models/${activeModel}:generateContent?key=${this.apiKey}`;
 
       const contents = history.map(item => ({
         role: item.role === 'assistant' || item.role === 'model' ? 'model' : 'user',
@@ -182,29 +213,22 @@ class GeminiSafeClient {
         };
       }
 
-      let response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bodyPayload),
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
-
-      if ((response.status === 404 || response.status === 503 || response.status === 429) && activeModel !== 'gemini-3-flash-preview') {
-        activeModel = 'gemini-3-flash-preview';
-        endpoint = `${this.baseUrl}/models/${activeModel}:generateContent?key=${this.apiKey}`;
-        response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(bodyPayload),
-          signal: AbortSignal.timeout(this.timeoutMs),
-        });
+      const candidateModels = [activeModel, 'gemini-3.5-flash-lite']
+        .filter((candidate, index, list) => list.indexOf(candidate) === index);
+      let data = null;
+      let lastError;
+      for (const candidateModel of candidateModels) {
+        try {
+          data = await this._requestGenerateContent(candidateModel, bodyPayload, this.timeoutMs);
+          activeModel = candidateModel;
+          break;
+        } catch (err) {
+          lastError = err;
+          const canFailover = !Number.isInteger(err.status) || err.status === 404 || err.status === 429 || err.status >= 500;
+          if (!canFailover) throw err;
+        }
       }
-
-      if (!response.ok) {
-        throw new Error(`Gemini Chat error (${response.status})`);
-      }
-
-      const data = await response.json();
+      if (!data) throw lastError || new Error('Gemini chat request failed');
       const assistantMessage = data?.candidates?.[0]?.content?.parts?.[0]?.text || 'No se obtuvo respuesta.';
 
       history.push({ role: 'model', content: assistantMessage });
@@ -218,6 +242,7 @@ class GeminiSafeClient {
         history_length: history.length
       };
     } catch (err) {
+      console.warn(`[Gemini Chat] Fallo en la llamada a Gemini (${err.message}). Activando respaldo local.`);
       metricsCollector.recordGeminiCall(true);
       const fallback = this.fallbackChatResponse(message, history);
       history.push({ role: 'model', content: fallback.response });
@@ -328,7 +353,7 @@ class GeminiSafeClient {
 
     const candidateModels = [
       model || this.model,
-      'gemini-3-flash-preview',
+      'gemini-3.5-flash-lite',
     ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 
     const parts = [
@@ -371,24 +396,7 @@ class GeminiSafeClient {
     let lastError = null;
     for (const candidateModel of candidateModels) {
       try {
-        const endpoint = `${this.baseUrl}/models/${candidateModel}:generateContent?key=${this.apiKey}`;
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(bodyPayload),
-          signal: AbortSignal.timeout(this.visionTimeoutMs),
-        });
-
-        if ((response.status === 404 || response.status === 503 || response.status === 429) && candidateModel !== candidateModels[candidateModels.length - 1]) {
-          continue;
-        }
-
-        if (!response.ok) {
-          const errText = await response.text();
-          throw new Error(`Gemini Vision API respondió con estado ${response.status}: ${errText}`);
-        }
-
-        const json = await response.json();
+        const json = await this._requestGenerateContent(candidateModel, bodyPayload, this.visionTimeoutMs);
         const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (!rawText) {
           throw new Error('Respuesta vacía recibida de Gemini Vision API');

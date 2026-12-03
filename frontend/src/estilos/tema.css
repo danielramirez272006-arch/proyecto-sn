@@ -61,8 +61,10 @@
 
 /* Superficies Oscuras Convertidas a Blancas / Claras */
 :root[data-tema='claro'] .bg-\[\#111827\],
+:root[data-tema='claro'] .bg-\[\#111827\]\/92,
 :root[data-tema='claro'] .bg-\[\#111827\]\/90,
 :root[data-tema='claro'] .bg-\[\#111827\]\/80,
+:root[data-tema='claro'] .bg-\[\#111827\]\/75,
 :root[data-tema='claro'] .bg-\[\#111827\]\/70,
 :root[data-tema='claro'] .bg-\[\#0D131F\],
 :root[data-tema='claro'] .bg-\[\#090D14\],
@@ -71,7 +73,7 @@
 :root[data-tema='claro'] .bg-\[\#090D14\]\/80 {
   background-color: #FFFFFF !important;
   color: #111827 !important;
-  border-color: rgba(226, 232, 240, 0.8) !important;
+  border-color: rgba(226, 232, 240, 0.85) !important;
 }
 
 :root[data-tema='claro'] .bg-\[\#162032\],
@@ -142,11 +144,17 @@
 :root[data-tema='claro'] .bg-emerald-600 *,
 :root[data-tema='claro'] .bg-amber-600 *,
 :root[data-tema='claro'] .bg-slate-800 *,
-:root[data-tema='claro'] .bg-slate-900 *,
 :root[data-tema='claro'] .bg-slate-900\/65 *,
 :root[data-tema='claro'] .bg-black\/75 *,
 :root[data-tema='claro'] .bg-black\/70 * {
   color: #FFFFFF !important;
+}
+
+/* Garantizar texto oscuro legible en píldoras y chips blancos en Modo Claro */
+:root[data-tema='claro'] .bg-white\/95,
+:root[data-tema='claro'] .bg-white\/90,
+:root[data-tema='claro'] .text-slate-900 {
+  color: #0F172A !important;
 }
 
 /* Contraste WCAG AA (>5.5:1) para textos rosados pequeños sobre superficies claras */

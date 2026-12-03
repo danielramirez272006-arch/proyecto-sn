@@ -230,7 +230,10 @@ export function FavoritosPage() {
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
 
                 <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 z-10">
-                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/95 text-slate-900 shadow-md">
+                  <span
+                    style={{ backgroundColor: 'rgba(255,255,255,0.95)', color: '#0F172A' }}
+                    className="px-2.5 py-1 rounded-full text-[10px] font-bold shadow-md"
+                  >
                     {lugar.precioNivel || '$$'} &bull; {lugar.zona}
                   </span>
                 </div>
@@ -240,14 +243,18 @@ export function FavoritosPage() {
                   onClick={(e) => handleEliminar(lugar, e)}
                   title={t('favoritos.quitarFavoritoAria')}
                   aria-label={t('favoritos.quitarFavoritoAria')}
-                  className="absolute top-3 right-3 p-2.5 rounded-full bg-rose-600/80 hover:bg-rose-700 text-white backdrop-blur-md transition-all active:scale-90 z-10"
+                  style={{ color: '#FFFFFF' }}
+                  className="absolute top-3 right-3 p-2.5 rounded-full bg-rose-600/85 hover:bg-rose-700 text-white backdrop-blur-md transition-all active:scale-90 z-10 cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
 
-                <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white text-xs">
-                  <span className="text-[11px] opacity-90 truncate">{lugar.categoria}</span>
-                  <span className="font-bold text-emerald-400 flex items-center gap-1">
+                <div
+                  style={{ color: '#FFFFFF' }}
+                  className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-xs z-10"
+                >
+                  <span className="text-[11px] opacity-95 truncate" style={{ color: '#F8FAFC' }}>{lugar.categoria}</span>
+                  <span className="font-bold text-emerald-400 flex items-center gap-1 shrink-0" style={{ color: '#6EE7B7' }}>
                     <Volume2 className="w-3.5 h-3.5" />
                     <span>{lugar.decibelios || 48} dB</span>
                   </span>

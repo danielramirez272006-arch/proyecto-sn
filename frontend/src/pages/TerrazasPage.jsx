@@ -9,6 +9,7 @@ import { Modal } from '../components/ui/Modal';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { useIdioma } from '../context/IdiomaContext';
+import { useTema } from '../context/TemaContext';
 import {
   ShieldCheck,
   Search,
@@ -75,6 +76,7 @@ function convertirDbItemATerraza(dbItem, idx = 0) {
 
 export function TerrazasPage() {
   const { t } = useIdioma();
+  const { esClaro } = useTema();
   const [cargando, setCargando] = useState(true);
   const [busqueda, setBusqueda] = useState('');
   const [filtroRuido, setFiltroRuido] = useState('todos'); // 'todos' | 'silencioso' | 'moderado'
@@ -385,18 +387,28 @@ export function TerrazasPage() {
         </div>
 
         {/* Segunda Fila: Filtro por Zona y Toggle de Aforo (scroll natural para no restar altura útil) */}
-        <div className="px-4 py-3 rounded-2xl bg-[#111827]/75 border border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div
+          className={`px-4 py-3 rounded-2xl border flex flex-wrap items-center justify-between gap-3 text-xs ${
+            esClaro
+              ? 'bg-white border-slate-200/90 text-slate-700 shadow-2xs'
+              : 'bg-[#111827]/75 border-white/10'
+          }`}
+        >
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[#94A3B8] text-[11px] font-semibold flex items-center gap-1">
+              <span className={`text-[11px] font-semibold flex items-center gap-1 ${esClaro ? 'text-slate-600' : 'text-[#94A3B8]'}`}>
                 <MapPin className="w-3 h-3 text-[#F27B91]" />
                 {t('terrazasExt.zonaLabel')}
               </span>
               <button
                 type="button"
                 onClick={() => setFiltroZona('todas')}
-                className={`px-2.5 py-1 rounded-lg transition-colors ${filtroZona === 'todas'
-                  ? 'bg-white/10 text-white font-bold border border-white/15'
-                  : 'text-[#94A3B8] hover:text-[#E8EDF5]'
+                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${filtroZona === 'todas'
+                  ? esClaro
+                    ? 'bg-[#501228] text-white font-bold shadow-2xs'
+                    : 'bg-white/10 text-white font-bold border border-white/15'
+                  : esClaro
+                    ? 'text-slate-700 hover:bg-slate-100 font-medium'
+                    : 'text-[#94A3B8] hover:text-[#E8EDF5]'
                   }`}
               >
                 {t('terrazasExt.todasZonas')}
@@ -406,9 +418,13 @@ export function TerrazasPage() {
                   key={z}
                   type="button"
                   onClick={() => setFiltroZona(z)}
-                  className={`px-2.5 py-1 rounded-lg transition-colors ${filtroZona === z
-                    ? 'bg-white/10 text-white font-bold border border-white/15'
-                    : 'text-[#94A3B8] hover:text-[#E8EDF5]'
+                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${filtroZona === z
+                    ? esClaro
+                      ? 'bg-[#501228] text-white font-bold shadow-2xs'
+                      : 'bg-white/10 text-white font-bold border border-white/15'
+                    : esClaro
+                      ? 'text-slate-700 hover:bg-slate-100 font-medium'
+                      : 'text-[#94A3B8] hover:text-[#E8EDF5]'
                     }`}
                 >
                   {z}
@@ -417,12 +433,12 @@ export function TerrazasPage() {
             </div>
 
             <div className="flex items-center gap-3">
-              <label className="inline-flex items-center gap-2 cursor-pointer select-none text-[#94A3B8] hover:text-[#E8EDF5]">
+              <label className={`inline-flex items-center gap-2 cursor-pointer select-none ${esClaro ? 'text-slate-700 hover:text-slate-900' : 'text-[#94A3B8] hover:text-[#E8EDF5]'}`}>
                 <input
                   type="checkbox"
                   checked={soloEspacioDisponible}
                   onChange={(e) => setSoloEspacioDisponible(e.target.checked)}
-                  className="rounded bg-[#162032] border-white/20 text-[#55152D] focus:ring-0 focus:ring-offset-0"
+                  className="rounded border-slate-300 dark:border-white/20 accent-[#501228]"
                 />
                 <span>{t('terrazasExt.soloCuposLibres')}</span>
               </label>

@@ -106,8 +106,13 @@
 }
 
 @keyframes gxwAmbientDrift {
-  0% { transform: scale(1.18) translate3d(-1.5%, -1%, 0); }
-  100% { transform: scale(1.24) translate3d(1.5%, 1%, 0); }
+  0% {
+    transform: scale(1.18) translate3d(-1.5%, -1%, 0);
+  }
+
+  100% {
+    transform: scale(1.24) translate3d(1.5%, 1%, 0);
+  }
 }
 
 .gxw__ambient-scrim {
@@ -309,8 +314,14 @@
 }
 
 @keyframes gxwScrollLine {
-  0% { transform: translateY(0); }
-  55%, 100% { transform: translateY(68px); }
+  0% {
+    transform: translateY(0);
+  }
+
+  55%,
+  100% {
+    transform: translateY(68px);
+  }
 }
 
 /* ============================================================
@@ -606,7 +617,8 @@
 .gxw__wheel {
   position: absolute;
   inset: 0;
-  touch-action: pan-y; /* el arrastre horizontal no bloquea el scroll vertical */
+  touch-action: pan-y;
+  /* el arrastre horizontal no bloquea el scroll vertical */
   outline: none;
   cursor: grab;
 }
@@ -665,7 +677,8 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover; /* recorta las bandas negras de hqdefault */
+  object-fit: cover;
+  /* recorta las bandas negras de hqdefault */
   display: block;
   transition: opacity .5s var(--gxw-ease);
 }
@@ -716,7 +729,8 @@
   background: #000;
   opacity: 0;
   transition: opacity .5s var(--gxw-ease);
-  pointer-events: none; /* no roba el arrastre de la ruleta */
+  pointer-events: none;
+  /* no roba el arrastre de la ruleta */
 }
 
 .gxw-card__frame.is-ready {
@@ -807,8 +821,17 @@
 }
 
 @keyframes gxwPulse {
-  0%, 100% { opacity: .35; transform: scale(.8); }
-  50% { opacity: 1; transform: scale(1); }
+
+  0%,
+  100% {
+    opacity: .35;
+    transform: scale(.8);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .gxw-info__ghost {
@@ -824,7 +847,7 @@
   transition: color .4s var(--gxw-ease);
 }
 
-.gxw-info__ghost + .gxw-info__ghost {
+.gxw-info__ghost+.gxw-info__ghost {
   margin-top: 4px;
 }
 
@@ -1357,6 +1380,7 @@
 
 /* Transiciones mínimas cuando el usuario pide menos movimiento */
 @media (prefers-reduced-motion: reduce) {
+
   .gxw *,
   .gxw *::before,
   .gxw *::after {

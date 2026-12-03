@@ -1,7 +1,28 @@
 const fs = require('fs');
 const path = require('path');
+const dns = require('node:dns');
 const env = require('./env-config');
 const metricsCollector = require('../telemetry/metrics-collector');
+
+if (typeof dns.setDefaultResultOrder === 'function') {
+  dns.setDefaultResultOrder('ipv4first');
+}
+
+function formatDbError(err) {
+  if (!err) return 'Error desconocido';
+  const parts = [];
+  if (err.code) parts.push(err.code);
+  if (err.message) parts.push(err.message);
+  if (Array.isArray(err.errors) && err.errors.length > 0) {
+    parts.push(
+      err.errors
+        .map((sub) => [sub?.code, sub?.message].filter(Boolean).join(': '))
+        .filter(Boolean)
+        .join('; ')
+    );
+  }
+  return parts.filter(Boolean).join(' | ') || String(err);
+}
 
 let dbClient = null;
 let activeDialect = 'sqlite';
@@ -36,11 +57,10 @@ async function initDatabase() {
             ssl: sslConfig,
             max: Number(process.env.PG_POOL_MAX) || 10,
             idleTimeoutMillis: 30000,
-            connectionTimeoutMillis: 5000,
+            connectionTimeoutMillis: 15000,
             statement_timeout: statementTimeout,
             query_timeout: queryTimeout,
             allowExitOnIdle: true,
-            options: '-c search_path=app_private,public'
           };
         } else {
           poolConfig = {
@@ -52,16 +72,18 @@ async function initDatabase() {
             ssl: sslConfig,
             max: Number(process.env.PG_POOL_MAX) || 10,
             idleTimeoutMillis: 30000,
-            connectionTimeoutMillis: 5000,
+            connectionTimeoutMillis: 15000,
             statement_timeout: statementTimeout,
             query_timeout: queryTimeout,
             allowExitOnIdle: true,
-            options: '-c search_path=app_private,public'
           };
         }
         const pool = new Pool(poolConfig);
+        pool.on('connect', (client) => {
+          client.query('SET search_path TO app_private, public').catch(() => {});
+        });
         pool.on('error', (poolErr) => {
-          console.error('[DB] Error en conexión inactiva del pool PostgreSQL:', poolErr.message);
+          console.error('[DB] Error en conexión inactiva del pool PostgreSQL:', formatDbError(poolErr));
         });
         const testConn = await pool.connect();
         await testConn.query('SET search_path TO app_private, public').catch(() => {});
@@ -72,10 +94,11 @@ async function initDatabase() {
         console.log('[DB] Conectado exitosamente a Supabase PostgreSQL');
         return { client: dbClient, dialect: activeDialect };
       } catch (err) {
+        const detail = formatDbError(err);
         if (env.isProd) {
-          throw new Error(`[DB] Fallo crítico conectando a Supabase PostgreSQL en producción: ${err.message}`);
+          throw new Error(`[DB] Fallo crítico conectando a Supabase PostgreSQL en producción: ${detail}`);
         }
-        console.warn(`[DB] Supabase PostgreSQL no disponible (${err.message}). Evaluando MySQL o SQLite de respaldo.`);
+        console.warn(`[DB] Supabase PostgreSQL no disponible (${detail}). Evaluando MySQL o SQLite de respaldo.`);
       }
     }
 

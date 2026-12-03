@@ -68,7 +68,14 @@ export function CopilotoBruno() {
   const [escribiendo, setEscribiendo] = useState(false);
   const [vozActiva, setVozActiva] = useState(true);
   const [hablando, setHablando] = useState(false);
+  const [mensajeReproduciendoId, setMensajeReproduciendoId] = useState(null);
   const [escuchando, setEscuchando] = useState(false);
+
+  const pararAudio = () => {
+    detenerVozBruno();
+    setHablando(false);
+    setMensajeReproduciendoId(null);
+  };
   const [chequeoAbierto, setChequeoAbierto] = useState(false);
   const [energia, setEnergia] = useState('Activo');
   const [apetito, setApetito] = useState('Normal');
@@ -244,10 +251,11 @@ export function CopilotoBruno() {
     }
 
     setEscribiendo(false);
+    const nuevoId = 'bruno_' + Date.now();
     setMensajes(prev => [
       ...prev,
       {
-        id: 'bruno_' + Date.now(),
+        id: nuevoId,
         remitente: 'bruno',
         texto: respuestaTexto,
         hora: new Date().toLocaleTimeString(ttsLang, { hour: '2-digit', minute: '2-digit' }),
@@ -256,11 +264,18 @@ export function CopilotoBruno() {
     ]);
 
     if (vozActiva && soportaVozSalida()) {
+      setMensajeReproduciendoId(nuevoId);
       hablarComoBruno(respuestaTexto, {
         ttsLang,
         onStart: () => setHablando(true),
-        onEnd: () => setHablando(false),
-        onError: () => setHablando(false)
+        onEnd: () => {
+          setHablando(false);
+          setMensajeReproduciendoId(null);
+        },
+        onError: () => {
+          setHablando(false);
+          setMensajeReproduciendoId(null);
+        }
       });
     }
   };
@@ -584,24 +599,54 @@ export function CopilotoBruno() {
                               </div>
                             )}
                           </div>
-                          <div className="flex items-center gap-2 px-1">
+                          <div className="flex flex-wrap items-center gap-2.5 px-1">
                             <span className="text-[10px] text-[#94A3B8]">{msg.hora}</span>
                             {esBruno && soportaVozSalida() && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  hablarComoBruno(msg.texto, {
-                                    ttsLang,
-                                    onStart: () => setHablando(true),
-                                    onEnd: () => setHablando(false),
-                                    onError: () => setHablando(false)
-                                  })
-                                }
-                                className="inline-flex items-center gap-1 text-[10px] text-[#F27B91] hover:underline"
-                              >
-                                <Volume2 className="w-3 h-3" />
-                                <span>{t('copilotoExt.escuchar')}</span>
-                              </button>
+                              hablando && mensajeReproduciendoId === msg.id ? (
+                                <button
+                                  type="button"
+                                  onClick={pararAudio}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 text-[10px] font-semibold hover:bg-rose-600/25 transition-colors cursor-pointer"
+                                >
+                                  <Square className="w-2.5 h-2.5 fill-current" />
+                                  <span>Parar audio</span>
+                                </button>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setMensajeReproduciendoId(msg.id);
+                                      hablarComoBruno(msg.texto, {
+                                        ttsLang,
+                                        onStart: () => setHablando(true),
+                                        onEnd: () => {
+                                          setHablando(false);
+                                          setMensajeReproduciendoId(null);
+                                        },
+                                        onError: () => {
+                                          setHablando(false);
+                                          setMensajeReproduciendoId(null);
+                                        }
+                                      });
+                                    }}
+                                    className="inline-flex items-center gap-1 text-[10px] text-[#F27B91] hover:underline cursor-pointer"
+                                  >
+                                    <Volume2 className="w-3 h-3" />
+                                    <span>{t('copilotoExt.escuchar')}</span>
+                                  </button>
+                                  {hablando && (
+                                    <button
+                                      type="button"
+                                      onClick={pararAudio}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 text-[10px] font-semibold hover:bg-rose-600/25 transition-colors cursor-pointer"
+                                    >
+                                      <Square className="w-2.5 h-2.5 fill-current" />
+                                      <span>Parar audio</span>
+                                    </button>
+                                  )}
+                                </>
+                              )
                             )}
                           </div>
                         </div>

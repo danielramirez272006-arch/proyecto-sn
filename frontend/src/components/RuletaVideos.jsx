@@ -1576,7 +1576,7 @@ export function RuletaVideos() {
         <div className="gxw__list-grid">
           {videosLista.map((video, i) => (
             <button
-              key={video.id}
+              key={`${video.id}_${i}`}
               type="button"
               className={`gxw-list__item ${fallidos[i] ? 'is-failed' : ''}`}
               aria-label={t('videos.verVideoAria', { titulo: video.titulo })}

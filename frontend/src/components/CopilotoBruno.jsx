@@ -30,6 +30,7 @@ import {
 import { useTelemetria } from '../hooks/useTelemetria';
 import { useSesion } from '../hooks/useSesion';
 import { useIdioma } from '../context/IdiomaContext';
+import { ArgosAvatar } from './avatares/ArgosAvatar';
 import { api } from '../shared/services/api-client';
 import {
   hablarComoBruno,
@@ -67,7 +68,14 @@ export function CopilotoBruno() {
   const [escribiendo, setEscribiendo] = useState(false);
   const [vozActiva, setVozActiva] = useState(true);
   const [hablando, setHablando] = useState(false);
+  const [mensajeReproduciendoId, setMensajeReproduciendoId] = useState(null);
   const [escuchando, setEscuchando] = useState(false);
+
+  const pararAudio = () => {
+    detenerVozBruno();
+    setHablando(false);
+    setMensajeReproduciendoId(null);
+  };
   const [chequeoAbierto, setChequeoAbierto] = useState(false);
   const [energia, setEnergia] = useState('Activo');
   const [apetito, setApetito] = useState('Normal');
@@ -243,10 +251,11 @@ export function CopilotoBruno() {
     }
 
     setEscribiendo(false);
+    const nuevoId = 'bruno_' + Date.now();
     setMensajes(prev => [
       ...prev,
       {
-        id: 'bruno_' + Date.now(),
+        id: nuevoId,
         remitente: 'bruno',
         texto: respuestaTexto,
         hora: new Date().toLocaleTimeString(ttsLang, { hour: '2-digit', minute: '2-digit' }),
@@ -255,11 +264,18 @@ export function CopilotoBruno() {
     ]);
 
     if (vozActiva && soportaVozSalida()) {
+      setMensajeReproduciendoId(nuevoId);
       hablarComoBruno(respuestaTexto, {
         ttsLang,
         onStart: () => setHablando(true),
-        onEnd: () => setHablando(false),
-        onError: () => setHablando(false)
+        onEnd: () => {
+          setHablando(false);
+          setMensajeReproduciendoId(null);
+        },
+        onError: () => {
+          setHablando(false);
+          setMensajeReproduciendoId(null);
+        }
       });
     }
   };
@@ -364,11 +380,14 @@ export function CopilotoBruno() {
               <Card className="p-6 bg-[#111827] border-white/10 rounded-3xl space-y-5 text-left shadow-md">
                 <div className="flex items-center gap-4">
                   <div className="relative">
-                    <img
-                      src="/imagenes/copiloto-bruno.jpg"
-                      alt={t('copilotoExt.avatarAlt')}
-                      className="w-16 h-16 rounded-2xl object-cover ring-2 ring-[#F27B91]/30 shadow-md"
-                    />
+                    <div className="w-16 h-16 rounded-2xl bg-[#071927] border border-cyan-400/45 shadow-md flex items-center justify-center overflow-hidden p-1">
+                      <ArgosAvatar
+                        mood={escribiendo ? 'pensativo' : hablando ? 'emocionado' : 'feliz'}
+                        className="w-full h-full"
+                        size={60}
+                        conFondo={false}
+                      />
+                    </div>
                     <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-[#111827]" />
                   </div>
                   <div>
@@ -410,11 +429,12 @@ export function CopilotoBruno() {
                 {/* Cabecera del chat */}
                 <div className="p-4 sm:p-5 border-b border-white/5 bg-[#162032]/60 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl overflow-hidden bg-[#55152D] flex items-center justify-center">
-                      <img
-                        src="/imagenes/copiloto-bruno.jpg"
-                        alt={t('copilotoExt.avatarAlt')}
-                        className="w-full h-full object-cover"
+                    <div className="w-10 h-10 rounded-xl overflow-hidden bg-[#071927] border border-cyan-400/40 flex items-center justify-center p-0.5 shrink-0">
+                      <ArgosAvatar
+                        mood={escribiendo ? 'pensativo' : hablando ? 'emocionado' : 'feliz'}
+                        className="w-full h-full"
+                        size={36}
+                        conFondo={false}
                       />
                     </div>
                     <div>
@@ -549,8 +569,8 @@ export function CopilotoBruno() {
                         className={`flex gap-3 text-left ${esBruno ? 'justify-start' : 'justify-end'}`}
                       >
                         {esBruno && (
-                          <div className="w-8 h-8 rounded-xl bg-[#55152D] text-[#F27B91] border border-[#F27B91]/30 flex items-center justify-center shrink-0 shadow-xs">
-                            <Bot className="w-4 h-4" />
+                          <div className="w-9 h-9 rounded-xl bg-[#071927] border border-cyan-400/35 flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
+                            <ArgosAvatar mood="feliz" className="w-8 h-8" size={32} conFondo={false} />
                           </div>
                         )}
 
@@ -579,24 +599,54 @@ export function CopilotoBruno() {
                               </div>
                             )}
                           </div>
-                          <div className="flex items-center gap-2 px-1">
+                          <div className="flex flex-wrap items-center gap-2.5 px-1">
                             <span className="text-[10px] text-[#94A3B8]">{msg.hora}</span>
                             {esBruno && soportaVozSalida() && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  hablarComoBruno(msg.texto, {
-                                    ttsLang,
-                                    onStart: () => setHablando(true),
-                                    onEnd: () => setHablando(false),
-                                    onError: () => setHablando(false)
-                                  })
-                                }
-                                className="inline-flex items-center gap-1 text-[10px] text-[#F27B91] hover:underline"
-                              >
-                                <Volume2 className="w-3 h-3" />
-                                <span>{t('copilotoExt.escuchar')}</span>
-                              </button>
+                              hablando && mensajeReproduciendoId === msg.id ? (
+                                <button
+                                  type="button"
+                                  onClick={pararAudio}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 text-[10px] font-semibold hover:bg-rose-600/25 transition-colors cursor-pointer"
+                                >
+                                  <Square className="w-2.5 h-2.5 fill-current" />
+                                  <span>Parar audio</span>
+                                </button>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setMensajeReproduciendoId(msg.id);
+                                      hablarComoBruno(msg.texto, {
+                                        ttsLang,
+                                        onStart: () => setHablando(true),
+                                        onEnd: () => {
+                                          setHablando(false);
+                                          setMensajeReproduciendoId(null);
+                                        },
+                                        onError: () => {
+                                          setHablando(false);
+                                          setMensajeReproduciendoId(null);
+                                        }
+                                      });
+                                    }}
+                                    className="inline-flex items-center gap-1 text-[10px] text-[#F27B91] hover:underline cursor-pointer"
+                                  >
+                                    <Volume2 className="w-3 h-3" />
+                                    <span>{t('copilotoExt.escuchar')}</span>
+                                  </button>
+                                  {hablando && (
+                                    <button
+                                      type="button"
+                                      onClick={pararAudio}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 text-[10px] font-semibold hover:bg-rose-600/25 transition-colors cursor-pointer"
+                                    >
+                                      <Square className="w-2.5 h-2.5 fill-current" />
+                                      <span>Parar audio</span>
+                                    </button>
+                                  )}
+                                </>
+                              )
                             )}
                           </div>
                         </div>
@@ -613,12 +663,8 @@ export function CopilotoBruno() {
                   {/* Estado de escritura */}
                   {escribiendo && (
                     <div className="flex items-center gap-3 mr-auto">
-                      <div className="w-8 h-8 rounded-xl overflow-hidden shrink-0 ring-1 ring-[#F27B91]/30">
-                        <img
-                          src="/imagenes/copiloto-bruno.jpg"
-                          alt={t('copilotoExt.avatarAlt')}
-                          className="w-full h-full object-cover"
-                        />
+                      <div className="w-9 h-9 rounded-xl bg-[#071927] border border-cyan-400/35 flex items-center justify-center shrink-0 overflow-hidden">
+                        <ArgosAvatar mood="pensativo" className="w-8 h-8" size={32} conFondo={false} />
                       </div>
                       <div className="p-3 rounded-2xl bg-[#162032] border border-white/5 flex items-center gap-1.5 text-xs text-[#94A3B8]">
                         <span className="w-2 h-2 rounded-full bg-[#F27B91] animate-bounce" />
@@ -795,11 +841,9 @@ export function CopilotoBruno() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-white/5 gap-3">
                   <div className="flex items-center gap-3">
                     <div className="relative">
-                      <img
-                        src="/imagenes/copiloto-bruno.jpg"
-                        alt={t('copilotoExt.avatarAlt')}
-                        className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl object-cover shadow-sm ring-2 ring-[#F27B91]/30"
-                      />
+                      <div className="w-14 h-14 rounded-2xl bg-[#071927] border border-cyan-400/45 shadow-sm flex items-center justify-center overflow-hidden p-1">
+                        <ArgosAvatar mood="curioso" className="w-full h-full" size={50} conFondo={false} />
+                      </div>
                       <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-[#111827]" />
                     </div>
                     <div>

@@ -86,7 +86,14 @@ export function CopilotoPage() {
   const [errorServicio, setErrorServicio] = useState(null);
   const [vozActiva, setVozActiva] = useState(true);
   const [hablando, setHablando] = useState(false);
+  const [mensajeReproduciendoId, setMensajeReproduciendoId] = useState(null);
   const [escuchando, setEscuchando] = useState(false);
+
+  const pararAudio = () => {
+    detenerVozBruno();
+    setHablando(false);
+    setMensajeReproduciendoId(null);
+  };
   const [chequeoAbierto, setChequeoAbierto] = useState(false);
   const [fichaArgosAbierta, setFichaArgosAbierta] = useState(false);
   const [energia, setEnergia] = useState('Activo');
@@ -251,10 +258,11 @@ export function CopilotoPage() {
     }
 
     setEscribiendo(false);
+    const nuevoId = 'bruno_' + Date.now();
     setMensajes(prev => [
       ...prev,
       {
-        id: 'bruno_' + Date.now(),
+        id: nuevoId,
         remitente: 'bruno',
         texto: respuestaTexto,
         hora: new Date().toLocaleTimeString(ttsLang, { hour: '2-digit', minute: '2-digit' }),
@@ -263,11 +271,18 @@ export function CopilotoPage() {
     ]);
 
     if (vozActiva && soportaVozSalida()) {
+      setMensajeReproduciendoId(nuevoId);
       hablarComoBruno(respuestaTexto, {
         ttsLang,
         onStart: () => setHablando(true),
-        onEnd: () => setHablando(false),
-        onError: () => setHablando(false)
+        onEnd: () => {
+          setHablando(false);
+          setMensajeReproduciendoId(null);
+        },
+        onError: () => {
+          setHablando(false);
+          setMensajeReproduciendoId(null);
+        }
       });
     }
   };
@@ -304,7 +319,10 @@ export function CopilotoPage() {
     handleEnviarConsulta(prompt);
   };
 
-  const nombreMascotaVisible = mascota?.nombre || t('comun.tuMascotaDefault');
+  const tieneMascotaReal = Boolean(
+    mascota?.nombre && mascota.nombre !== 'Sin mascota registrada'
+  );
+  const nombreMascotaVisible = tieneMascotaReal ? mascota.nombre : t('comun.tuMascotaDefault');
 
   return (
     <PageWrapper className="w-full space-y-8 pb-20">
@@ -349,7 +367,7 @@ export function CopilotoPage() {
                   <button
                     type="button"
                     onClick={() => setFichaArgosAbierta(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-400/35 text-xs font-semibold transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#071927] hover:bg-[#0E2F47] text-cyan-200 border border-cyan-400/50 text-xs font-semibold transition-colors cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>Conoce a ARGOS</span>
@@ -410,10 +428,10 @@ export function CopilotoPage() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={TRANSICION_SUAVE}
-              className="rounded-3xl bg-[#111827] border border-white/10 shadow-2xl flex flex-col overflow-hidden h-[640px] sm:h-[680px]"
+              className="rounded-3xl bg-[#111827] border border-white/10 shadow-2xl flex flex-col overflow-hidden h-[clamp(440px,calc(100vh-14.5rem),600px)]"
             >
               {/* Barra Superior del Chat con Telemetría, Voz y Chequeo */}
-              <div className="px-5 py-3.5 border-b border-white/5 bg-[#162032]/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="px-5 py-3 border-b border-white/5 bg-[#162032]/80 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 gotox-radar-dot" />
                   <span className="font-semibold text-[#E8EDF5]">
@@ -434,7 +452,7 @@ export function CopilotoPage() {
                     }`}
                   >
                     <Heart className="w-3.5 h-3.5" />
-                    <span>{t('copilotoExt.chequeoBtn', { nombre: mascota?.nombre || t('copilotoExt.chequeoMascotaDefault') })}</span>
+                    <span>{t('copilotoExt.chequeoBtn', { nombre: tieneMascotaReal ? mascota.nombre : t('copilotoExt.chequeoMascotaDefault') })}</span>
                   </button>
 
                   {soportaVozSalida() && (
@@ -581,26 +599,56 @@ export function CopilotoPage() {
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2 px-1">
+                        <div className="flex flex-wrap items-center gap-2.5 px-1">
                           <span className="text-[10px] text-[#64748b]">
                             {msg.hora}
                           </span>
                           {esBruno && soportaVozSalida() && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                hablarComoBruno(msg.texto, {
-                                  ttsLang,
-                                  onStart: () => setHablando(true),
-                                  onEnd: () => setHablando(false),
-                                  onError: () => setHablando(false)
-                                })
-                              }
-                              className="inline-flex items-center gap-1 text-[10px] text-[#F27B91] hover:underline"
-                            >
-                              <Volume2 className="w-3 h-3" />
-                              <span>{t('copilotoExt.escuchar')}</span>
-                            </button>
+                            hablando && mensajeReproduciendoId === msg.id ? (
+                              <button
+                                type="button"
+                                onClick={pararAudio}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 text-[10px] font-semibold hover:bg-rose-600/25 transition-colors cursor-pointer"
+                              >
+                                <Square className="w-2.5 h-2.5 fill-current" />
+                                <span>Parar audio</span>
+                              </button>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setMensajeReproduciendoId(msg.id);
+                                    hablarComoBruno(msg.texto, {
+                                      ttsLang,
+                                      onStart: () => setHablando(true),
+                                      onEnd: () => {
+                                        setHablando(false);
+                                        setMensajeReproduciendoId(null);
+                                      },
+                                      onError: () => {
+                                        setHablando(false);
+                                        setMensajeReproduciendoId(null);
+                                      }
+                                    });
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[10px] text-[#F27B91] hover:underline cursor-pointer"
+                                >
+                                  <Volume2 className="w-3 h-3" />
+                                  <span>{t('copilotoExt.escuchar')}</span>
+                                </button>
+                                {hablando && (
+                                  <button
+                                    type="button"
+                                    onClick={pararAudio}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 text-[10px] font-semibold hover:bg-rose-600/25 transition-colors cursor-pointer"
+                                  >
+                                    <Square className="w-2.5 h-2.5 fill-current" />
+                                    <span>Parar audio</span>
+                                  </button>
+                                )}
+                              </>
+                            )
                           )}
                         </div>
                       </div>

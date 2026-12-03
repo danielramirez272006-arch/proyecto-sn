@@ -35,7 +35,7 @@ export const MIEMBROS_EQUIPO = [
   },
   {
     id: 'chatgpt',
-    nombre: 'Argos & Núcleo IA',
+    nombre: 'Núcleo Cognitivo IA',
     rol: 'Arquitecto de Inteligencia Artificial',
     rolEn: 'Artificial Intelligence Core Architect',
     subtitulo: 'Modelos Cognitivos & Simulación Sintética',

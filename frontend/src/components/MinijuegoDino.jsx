@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Play, RotateCcw, Volume2, VolumeX, Trophy, Pause, ArrowUp, ArrowDown } from 'lucide-react';
+import { Play, RotateCcw, Volume2, VolumeX, Trophy, Pause, ArrowUp, ArrowDown, Award } from 'lucide-react';
 import { useTema } from '../context/TemaContext';
+import {
+  evaluarLogrosEnVivo,
+  registrarFinPartidaLogros,
+  obtenerResumenLogros
+} from '../shared/services/dino-achievements';
 
 const HIGHSCORE_KEY = 'gotox_dino_highscore_v1';
 
@@ -301,6 +306,20 @@ function playRetroSound(audioCtxRef, type, muted) {
       gain.connect(ctx.destination);
       osc.start(now);
       osc.stop(now + 0.16);
+    } else if (type === 'achievement') {
+      const fanfare = [523.25, 659.25, 783.99, 1046.5];
+      fanfare.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.07);
+        gain.gain.setValueAtTime(0.085, now + idx * 0.07);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.16);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.07);
+        osc.stop(now + idx * 0.07 + 0.16);
+      });
     } else if (type === 'hit') {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -329,6 +348,9 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
   const [personaje, setPersonaje] = useState('argos');
   const [silenciado, setSilenciado] = useState(false);
   const [puntajeUI, setPuntajeUI] = useState(0);
+  const [logrosResumen, setLogrosResumen] = useState(() => obtenerResumenLogros());
+  const [logroToast, setLogroToast] = useState(null);
+  const toastTimerRef = useRef(null);
   const [recordUI, setRecordUI] = useState(() => {
     try {
       return Number(localStorage.getItem(HIGHSCORE_KEY) || 0);
@@ -336,6 +358,34 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
       return 0;
     }
   });
+
+  const mostrarCelebracionLogros = useCallback(
+    (listaNuevos) => {
+      setLogrosResumen(obtenerResumenLogros());
+      if (!Array.isArray(listaNuevos) || listaNuevos.length === 0) return;
+      const primero = listaNuevos[0];
+      setLogroToast(
+        listaNuevos.length > 1
+          ? {
+              icono: primero.icono,
+              titulo: `${primero.titulo} (+${listaNuevos.length - 1} más)`
+            }
+          : { icono: primero.icono, titulo: primero.titulo }
+      );
+      playRetroSound(audioCtxRef, 'achievement', silenciado);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => {
+        setLogroToast(null);
+      }, 3600);
+    },
+    [silenciado]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const gameRef = useRef({
     status: 'idle',
@@ -412,6 +462,8 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
     g.obstacles = [];
     g.bonuses = [];
     g.popups = [];
+    g.bonusesRun = 0;
+    g.pterosDodgedRun = 0;
     g.spawnCooldown = 48;
     setPuntajeUI(0);
     setEstadoJuego('running');
@@ -546,6 +598,19 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
             g.flashTimer = 48;
             g.flashScoreValue = hito;
             playRetroSound(audioCtxRef, 'milestone', silenciado);
+          }
+
+          if (nuevoScore % 10 === 0) {
+            const { recienDesbloqueados } = evaluarLogrosEnVivo({
+              score: nuevoScore,
+              uncommittedScore: nuevoScore,
+              bonusesRun: g.bonusesRun || 0,
+              uncommittedBonuses: g.bonusesRun || 0,
+              pterosDodgedRun: g.pterosDodgedRun || 0
+            });
+            if (recienDesbloqueados.length > 0) {
+              mostrarCelebracionLogros(recienDesbloqueados);
+            }
           }
         }
 
@@ -687,12 +752,36 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
             g.status = 'gameover';
             setEstadoJuego('gameover');
             onGameOverRef.current?.(g.score);
+            const { recienDesbloqueados } = registrarFinPartidaLogros({
+              score: g.score,
+              bonusesRun: g.bonusesRun || 0,
+              pterosDodgedRun: g.pterosDodgedRun || 0
+            });
+            mostrarCelebracionLogros(recienDesbloqueados);
             playRetroSound(audioCtxRef, 'hit', silenciado);
             if (g.score > g.highScore) {
               g.highScore = g.score;
               guardarRecord(g.score);
             }
             break;
+          }
+
+          // Contabilizar pterodáctilo esquivado por debajo o agachándose
+          if (ob.kind === 'ptero' && !ob.counted && ob.x + ob.w < playerX) {
+            ob.counted = true;
+            if (!d.jumping || isDuck) {
+              g.pterosDodgedRun = (g.pterosDodgedRun || 0) + 1;
+              const { recienDesbloqueados } = evaluarLogrosEnVivo({
+                score: g.score,
+                uncommittedScore: g.score,
+                bonusesRun: g.bonusesRun || 0,
+                uncommittedBonuses: g.bonusesRun || 0,
+                pterosDodgedRun: g.pterosDodgedRun
+              });
+              if (recienDesbloqueados.length > 0) {
+                mostrarCelebracionLogros(recienDesbloqueados);
+              }
+            }
           }
 
           if (ob.x + ob.w < -40) {
@@ -713,9 +802,20 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
           ) {
             g.distance += 25;
             g.score = Math.floor(g.distance);
+            g.bonusesRun = (g.bonusesRun || 0) + 1;
             setPuntajeUI(g.score);
             g.popups.push({ x: bn.x, y: bn.y, life: 36 });
             playRetroSound(audioCtxRef, 'bonus', silenciado);
+            const { recienDesbloqueados } = evaluarLogrosEnVivo({
+              score: g.score,
+              uncommittedScore: g.score,
+              bonusesRun: g.bonusesRun,
+              uncommittedBonuses: g.bonusesRun,
+              pterosDodgedRun: g.pterosDodgedRun || 0
+            });
+            if (recienDesbloqueados.length > 0) {
+              mostrarCelebracionLogros(recienDesbloqueados);
+            }
             g.bonuses.splice(i, 1);
             continue;
           }
@@ -889,7 +989,7 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [compact, esClaro, esMorado, guardarRecord, personaje, silenciado]);
+  }, [compact, esClaro, esMorado, guardarRecord, mostrarCelebracionLogros, personaje, silenciado]);
 
   return (
     <div className="space-y-3 select-none">
@@ -936,6 +1036,11 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
             <Trophy className="w-3.5 h-3.5" />
             Récord: {String(recordUI).padStart(5, '0')}
           </span>
+
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/25">
+            <Award className="w-3.5 h-3.5" />
+            Logros: {logrosResumen.desbloqueadosCount}/{logrosResumen.totalCount}
+          </span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -981,6 +1086,17 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
         aria-label="Minijuego arcade estilo Dinosaurio de Chrome"
         className="relative rounded-2xl overflow-hidden border-2 border-slate-200/90 dark:border-white/15 shadow-sm cursor-pointer touch-none"
       >
+        {logroToast && (
+          <div className="pointer-events-none absolute top-3 left-3 z-10 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#071927]/95 text-cyan-100 border border-cyan-400/60 shadow-lg text-xs font-bold animate-bounce">
+            <span className="text-base">{logroToast.icono}</span>
+            <div>
+              <span className="block text-[10px] uppercase tracking-wider text-amber-300">
+                ¡Logro desbloqueado!
+              </span>
+              <span>{logroToast.titulo}</span>
+            </div>
+          </div>
+        )}
         <canvas
           ref={canvasRef}
           width={800}

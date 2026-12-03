@@ -258,22 +258,31 @@ export function RadarTerrazas() {
 
                     {/* Badge de Verificación y Procedencia */}
                     <div className="absolute top-3 left-3 flex flex-col gap-1.5 items-start">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-[#55152D]/90 text-white backdrop-blur-md border border-[#F27B91]/30 shadow-md">
+                      <span
+                        style={{ backgroundColor: 'rgba(85, 21, 45, 0.92)', color: '#FFFFFF' }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold backdrop-blur-md border border-[#F27B91]/40 shadow-md"
+                      >
                         <ShieldCheck className="w-3.5 h-3.5 text-[#F27B91]" />
-                        {terraza.insignia}
+                        <span style={{ color: '#FFFFFF' }}>{terraza.insignia}</span>
                       </span>
                       {terraza.procedenciaVerificacion && (
-                        <span className="inline-block px-2 py-0.5 rounded-md text-[9px] font-medium bg-[#111827]/80 backdrop-blur-md text-[#94A3B8] border border-white/10">
+                        <span
+                          style={{ backgroundColor: 'rgba(15, 23, 42, 0.84)', color: '#E2E8F0' }}
+                          className="inline-block px-2.5 py-0.5 rounded-md text-[10px] font-medium backdrop-blur-md border border-white/15"
+                        >
                           {terraza.procedenciaVerificacion}
                         </span>
                       )}
                     </div>
 
                     {/* Nivel de Decibelios */}
-                    <div className="absolute bottom-3 right-3 bg-[#111827]/90 backdrop-blur-md px-2.5 py-1 rounded-xl text-xs font-semibold text-[#E8EDF5] border border-white/10 shadow-sm flex items-center gap-1.5">
+                    <div
+                      style={{ backgroundColor: 'rgba(15, 23, 42, 0.88)', color: '#F8FAFC' }}
+                      className="absolute bottom-3 right-3 backdrop-blur-md px-2.5 py-1 rounded-xl text-xs font-semibold border border-white/15 shadow-sm flex items-center gap-1.5"
+                    >
                       <Volume2 className="w-3.5 h-3.5 text-[#F27B91]" />
-                      <span className="tabular-nums">{terraza.decibelios} dB</span>
-                      <span className="text-[10px] text-[#94A3B8]">({terraza.nivelRuido})</span>
+                      <span className="tabular-nums" style={{ color: '#FFFFFF' }}>{terraza.decibelios} dB</span>
+                      <span className="text-[10px]" style={{ color: '#CBD5E1' }}>({terraza.nivelRuido})</span>
                     </div>
                   </div>
 

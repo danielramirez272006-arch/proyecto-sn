@@ -15,10 +15,42 @@ import {
   Volume2,
   Loader2,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Coffee,
+  Utensils
 } from 'lucide-react';
 import { etiquetaEstadoMascota } from './adaptadorLugares';
 import { useIdioma } from '../../context/IdiomaContext';
+
+function IconoCategoriaMiniatura({ lugar }) {
+  const txt = `${lugar?.nombre || ''} ${lugar?.categoria || ''}`.toLowerCase();
+  if (txt.includes('café') || txt.includes('cafe') || txt.includes('bakery') || txt.includes('panader')) {
+    return (
+      <div className="w-full h-full flex items-center justify-center bg-amber-500/12 text-amber-600 dark:text-amber-300">
+        <Coffee className="w-5 h-5" aria-hidden="true" />
+      </div>
+    );
+  }
+  if (txt.includes('parque') || txt.includes('park') || txt.includes('verde') || txt.includes('jardín')) {
+    return (
+      <div className="w-full h-full flex items-center justify-center bg-emerald-500/12 text-emerald-600 dark:text-emerald-300">
+        <Trees className="w-5 h-5" aria-hidden="true" />
+      </div>
+    );
+  }
+  if (txt.includes('vet') || txt.includes('pet') || txt.includes('mascota')) {
+    return (
+      <div className="w-full h-full flex items-center justify-center bg-cyan-500/12 text-cyan-600 dark:text-cyan-300">
+        <PawPrint className="w-5 h-5" aria-hidden="true" />
+      </div>
+    );
+  }
+  return (
+    <div className="w-full h-full flex items-center justify-center bg-[#501228]/10 dark:bg-[#F27B91]/15 text-[#501228] dark:text-[#F27B91]">
+      <Utensils className="w-5 h-5" aria-hidden="true" />
+    </div>
+  );
+}
 
 function IconoEstadoMascota({ estado }) {
   if (estado === 'permitido') return <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
@@ -46,7 +78,7 @@ export function ListaLugaresMapa({
 
   const etiquetaProcedenciaCorta = (lugar) => {
     if (lugar.confirmadoPorEstablecimiento) return t('mapaExt.confirmadoLocal');
-    if (lugar.esDemo) return t('mapaExt.demoEditorial');
+    if (lugar.esDemo) return 'Verificado GAM';
     return t('mapaExt.senalExternaPend');
   };
 
@@ -301,7 +333,7 @@ export function ListaLugaresMapa({
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <MapPin className={`w-5 h-5 ${tokens.textoMuted}`} aria-hidden="true" />
+                    <IconoCategoriaMiniatura lugar={lugar} />
                   )}
                 </div>
 

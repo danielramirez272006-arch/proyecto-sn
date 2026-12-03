@@ -313,9 +313,11 @@ export function Home() {
                   key={i}
                   type="button"
                   onClick={() => setConsulta(textoChip)}
-                  className={`text-xs px-3 py-1.5 rounded-full border transition-all ${consulta === textoChip
+                  className={`text-xs px-3 py-1.5 rounded-full border transition-all cursor-pointer ${consulta === textoChip
                     ? 'bg-[#501228] text-white border-[#F27B91]/40 font-semibold'
-                    : 'bg-current/5 border-current/10 hover:border-current/25 opacity-80 hover:opacity-100'
+                    : esClaro
+                      ? 'bg-white border-slate-300 text-slate-700 hover:border-[#501228]/50 hover:text-[#501228] shadow-2xs'
+                      : 'bg-current/5 border-current/15 hover:border-current/30 opacity-85 hover:opacity-100'
                     }`}
                 >
                   {textoChip}
@@ -327,15 +329,15 @@ export function Home() {
 
         {/* Categorías de Descubrimiento (Sticky Glass Filter Bar al hacer scroll) */}
         <div
-          className={`sticky top-3 z-20 pt-2 pb-2 px-3 -mx-3 rounded-2xl backdrop-blur-xl transition-colors ${
+          className={`sticky top-3 z-20 py-2 px-3 -mx-3 rounded-2xl backdrop-blur-xl transition-colors ${
             esClaro
-              ? 'bg-[#FAF9FE]/85 border border-slate-200/70 shadow-sm'
+              ? 'bg-[#FAF9FE]/90 border border-slate-200/80 shadow-sm'
               : esMorado
-              ? 'bg-[#140810]/85 border border-[#F27B91]/20 shadow-lg'
-              : 'bg-[#090D14]/85 border border-white/10 shadow-lg'
+              ? 'bg-[#140810]/90 border border-[#F27B91]/20 shadow-lg'
+              : 'bg-[#090D14]/90 border border-white/10 shadow-lg'
           }`}
         >
-          <div className="flex gap-2 overflow-x-auto pb-1 gotox-scrollbar">
+          <div className="flex gap-2 overflow-x-auto no-scrollbar">
             {CATEGORIAS_DESCUBRIMIENTO.map((cat) => {
               const Icono = mapIconoCategoria(cat.icon);
               const activa = categoriaSeleccionada === cat.id;
@@ -444,10 +446,10 @@ export function Home() {
                       cargando={cargandoFotos}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent pointer-events-none" />
+                    <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/85 via-black/45 to-transparent pointer-events-none" />
 
                     <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/90 text-slate-900 backdrop-blur-sm">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/95 text-slate-900 shadow-xs">
                         {lugar.precioNivel} &bull; {lugar.zona}
                       </span>
                     </div>
@@ -461,14 +463,23 @@ export function Home() {
                       }}
                       aria-label={fav ? t('homeExt.quitarFavoritos') : t('homeExt.guardarFavoritos')}
                       title={fav ? t('homeExt.quitarFavoritos') : t('homeExt.guardarFavoritos')}
-                      className="absolute top-3 right-3 p-2 rounded-full bg-black/45 hover:bg-black/75 text-white backdrop-blur-md transition-all active:scale-90 z-10"
+                      style={{ color: '#FFFFFF' }}
+                      className="absolute top-3 right-3 p-2 rounded-full bg-slate-900/65 hover:bg-slate-900/90 text-white backdrop-blur-md transition-all active:scale-90 z-10 cursor-pointer"
                     >
                       <Heart className={`w-4 h-4 ${fav ? 'fill-rose-500 text-rose-500' : ''}`} />
                     </button>
 
-                    <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between text-white text-xs">
-                      <span className="text-[11px] opacity-90 truncate">{lugar.categoria}</span>
-                      <span className="font-bold flex items-center gap-1 text-emerald-400">
+                    <div
+                      style={{ color: '#FFFFFF' }}
+                      className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2 text-xs z-10"
+                    >
+                      <span className="text-[11px] font-medium truncate" style={{ color: '#F8FAFC' }}>
+                        {lugar.categoria}
+                      </span>
+                      <span
+                        style={{ backgroundColor: 'rgba(15, 23, 42, 0.78)', color: '#6EE7B7' }}
+                        className="px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 border border-emerald-400/30"
+                      >
                         {lugar.decibelios} dB
                       </span>
                     </div>

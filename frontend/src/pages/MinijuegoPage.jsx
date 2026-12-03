@@ -246,7 +246,7 @@ export function MinijuegoPage() {
                         className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl border ${
                           logro.desbloqueado
                             ? 'bg-cyan-500/15 border-cyan-400/40'
-                            : 'bg-slate-200/60 dark:bg-white/5 border-transparent grayscale'
+                            : 'bg-slate-200/80 dark:bg-white/10 border-slate-300/60 dark:border-white/15 opacity-70'
                         }`}
                       >
                         {logro.icono}

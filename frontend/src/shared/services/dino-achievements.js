@@ -91,12 +91,27 @@ export function leerEstadoLogros() {
   if (typeof localStorage === 'undefined') return structuredClone(DEFAULT_STATE);
   try {
     const raw = localStorage.getItem(STORAGE_KEY_LOGROS);
-    if (!raw) return { unlocked: {}, stats: { ...DEFAULT_STATE.stats } };
-    const parsed = JSON.parse(raw);
-    return {
-      unlocked: parsed?.unlocked && typeof parsed.unlocked === 'object' ? parsed.unlocked : {},
+    const parsed = raw ? JSON.parse(raw) : null;
+    const estado = {
+      unlocked: parsed?.unlocked && typeof parsed.unlocked === 'object' ? { ...parsed.unlocked } : {},
       stats: { ...DEFAULT_STATE.stats, ...(parsed?.stats || {}) }
     };
+
+    // Sincronizar automáticamente un récord previo guardado antes de crear la vitrina
+    const recordPrevio = Number(localStorage.getItem('gotox_dino_highscore_v1') || 0);
+    if (recordPrevio > (estado.stats.bestScore || 0)) {
+      estado.stats.bestScore = recordPrevio;
+      estado.stats.totalScore = Math.max(estado.stats.totalScore || 0, recordPrevio);
+      const ahoraIso = new Date().toISOString();
+      for (const logro of CATALOGO_LOGROS_ARGOS) {
+        if (!estado.unlocked[logro.id] && logro.progreso(estado.stats, null) >= logro.meta) {
+          estado.unlocked[logro.id] = ahoraIso;
+        }
+      }
+      localStorage.setItem(STORAGE_KEY_LOGROS, JSON.stringify(estado));
+    }
+
+    return estado;
   } catch {
     return { unlocked: {}, stats: { ...DEFAULT_STATE.stats } };
   }

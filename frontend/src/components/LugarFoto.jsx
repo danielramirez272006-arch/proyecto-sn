@@ -181,15 +181,18 @@ export function LugarFoto({
 
   const primerAutor = photoMeta?.attributions?.[0];
   const nombreProveedor = etiquetaProveedor(photoMeta?.provider);
-  const autorLimpio = primerAutor?.displayName
+  const autorBruto = primerAutor?.displayName
     ? String(primerAutor.displayName).split('Fuente:')[0].trim().replace(/\.$/, '')
     : '';
-  const textoCredito = autorLimpio
-    ? `${autorLimpio} · ${nombreProveedor}`
-    : t('fotoLugar.creditoFoto', { proveedor: nombreProveedor });
+  const esAutorPropio =
+    !autorBruto || /cat[aá]logo synodos|supabase/i.test(autorBruto);
+  const textoCredito = !esAutorPropio
+    ? `${autorBruto} · ${nombreProveedor}`
+    : nombreProveedor;
+  const mostrarBadgeExterno = Boolean(!esAutorPropio || photoMeta?.sourceUrl);
 
   return (
-    <div className="relative w-full h-full">
+    <div className="relative w-full h-full group/foto">
       <img
         src={src}
         alt={alt}
@@ -198,28 +201,30 @@ export function LugarFoto({
         className={className}
       />
 
-      {/* Atribuciones y procedencia */}
-      <div
-        style={{ color: '#FFFFFF' }}
-        className="absolute bottom-2 right-2 z-10 flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-black/75 text-white text-[10px] backdrop-blur-xs max-w-[75%]"
-      >
-        <Camera className="w-3 h-3 shrink-0 text-[#F27B91]" aria-hidden="true" />
-        <span className="truncate" style={{ color: '#FFFFFF' }}>{textoCredito}</span>
-        {photoMeta?.sourceUrl && (
-          <a
-            href={photoMeta.sourceUrl}
-            target="_blank"
-            rel="noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            aria-label={t('fotoLugar.verFuente', { proveedor: nombreProveedor })}
-            title={t('fotoLugar.verEn', { proveedor: nombreProveedor })}
-            style={{ color: '#7DD3FC' }}
-            className="text-sky-300 hover:text-white shrink-0"
-          >
-            <ExternalLink className="w-3 h-3" aria-hidden="true" />
-          </a>
-        )}
-      </div>
+      {/* Atribución compacta (solo fuentes externas, posicionada sin tapar pie de tarjeta) */}
+      {mostrarBadgeExterno && (
+        <div
+          style={{ backgroundColor: 'rgba(9, 13, 20, 0.78)', color: '#FFFFFF' }}
+          className="absolute top-2.5 right-12 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] backdrop-blur-xs max-w-[58%] opacity-80 group-hover/foto:opacity-100 transition-opacity"
+        >
+          <Camera className="w-2.5 h-2.5 shrink-0 text-[#F27B91]" aria-hidden="true" />
+          <span className="truncate" style={{ color: '#FFFFFF' }}>{textoCredito}</span>
+          {photoMeta?.sourceUrl && (
+            <a
+              href={photoMeta.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              aria-label={t('fotoLugar.verFuente', { proveedor: nombreProveedor })}
+              title={t('fotoLugar.verEn', { proveedor: nombreProveedor })}
+              style={{ color: '#7DD3FC' }}
+              className="hover:underline shrink-0"
+            >
+              <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
+            </a>
+          )}
+        </div>
+      )}
     </div>
   );
 }

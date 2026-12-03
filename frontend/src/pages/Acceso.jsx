@@ -827,7 +827,7 @@ export function Acceso() {
                       <span className="leading-relaxed text-slate-700 dark:text-slate-200">
                         {t('accesoExt.aceptoPrefix')}
                         <a
-                          href="/terminos"
+                          href="#/terminos"
                           onClick={(e) => {
                             e.preventDefault();
                             navigate('/terminos');
@@ -897,7 +897,7 @@ export function Acceso() {
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
                   {t('accesoExt.alContinuarPrefix')}
                   <a
-                    href="/terminos"
+                    href="#/terminos"
                     onClick={(e) => {
                       e.preventDefault();
                       navigate('/terminos');

@@ -549,7 +549,57 @@ export function MapaPage() {
       });
     }
 
+    const lugaresPorPintar = [];
+    const clusters = new Map();
+    const usarClustering = zoomActual < 16 && lugaresVisibles.length > 30;
+    const cellDeg = zoomActual <= 12 ? 0.025 : zoomActual === 13 ? 0.014 : zoomActual === 14 ? 0.0075 : 0.0038;
+
     lugaresVisibles.forEach((lugar) => {
+      const seleccionado = lugarSeleccionado?.id === lugar.id;
+      if (!usarClustering || seleccionado || lugar.esDemo) {
+        lugaresPorPintar.push(lugar);
+        return;
+      }
+      const key = `${Math.floor(lugar.lat / cellDeg)}_${Math.floor(lugar.lng / cellDeg)}`;
+      if (!clusters.has(key)) {
+        clusters.set(key, []);
+      }
+      clusters.get(key).push(lugar);
+    });
+
+    clusters.forEach((grupo) => {
+      if (grupo.length === 1) {
+        lugaresPorPintar.push(grupo[0]);
+        return;
+      }
+      const latProm = grupo.reduce((acc, item) => acc + item.lat, 0) / grupo.length;
+      const lngProm = grupo.reduce((acc, item) => acc + item.lng, 0) / grupo.length;
+      const tam = grupo.length >= 25 ? 42 : grupo.length >= 10 ? 36 : 30;
+      const clusterIcon = L.divIcon({
+        className: 'gotox-cluster-marker',
+        iconSize: [tam, tam],
+        iconAnchor: [tam / 2, tam / 2],
+        html: `
+          <div style="
+            width:${tam}px;height:${tam}px;border-radius:9999px;
+            background:linear-gradient(135deg,#501228 0%,#881337 100%);
+            color:#FFFFFF;font-size:${grupo.length >= 100 ? '11px' : '12px'};font-weight:800;
+            display:flex;align-items:center;justify-content:center;
+            border:2.5px solid #F27B91;box-shadow:0 6px 16px rgba(80,18,40,0.42);
+            cursor:pointer;
+          ">${grupo.length}</div>
+        `
+      });
+      const clusterMarker = L.marker([latProm, lngProm], {
+        icon: clusterIcon,
+        zIndexOffset: 520
+      }).addTo(layer);
+      clusterMarker.on('click', () => {
+        moverMapa(latProm, lngProm, Math.min(17, (map.getZoom() || 14) + 2));
+      });
+    });
+
+    lugaresPorPintar.forEach((lugar) => {
       const seleccionado = lugarSeleccionado?.id === lugar.id;
       const icon = L.divIcon({
         className: 'gotox-place-marker',

@@ -30,6 +30,7 @@ import {
 import { useTelemetria } from '../hooks/useTelemetria';
 import { useSesion } from '../hooks/useSesion';
 import { useIdioma } from '../context/IdiomaContext';
+import { ArgosAvatar } from './avatares/ArgosAvatar';
 import { api } from '../shared/services/api-client';
 import {
   hablarComoBruno,
@@ -364,11 +365,14 @@ export function CopilotoBruno() {
               <Card className="p-6 bg-[#111827] border-white/10 rounded-3xl space-y-5 text-left shadow-md">
                 <div className="flex items-center gap-4">
                   <div className="relative">
-                    <img
-                      src="/imagenes/copiloto-bruno.jpg"
-                      alt={t('copilotoExt.avatarAlt')}
-                      className="w-16 h-16 rounded-2xl object-cover ring-2 ring-[#F27B91]/30 shadow-md"
-                    />
+                    <div className="w-16 h-16 rounded-2xl bg-[#071927] border border-cyan-400/45 shadow-md flex items-center justify-center overflow-hidden p-1">
+                      <ArgosAvatar
+                        mood={escribiendo ? 'pensativo' : hablando ? 'emocionado' : 'feliz'}
+                        className="w-full h-full"
+                        size={60}
+                        conFondo={false}
+                      />
+                    </div>
                     <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-[#111827]" />
                   </div>
                   <div>

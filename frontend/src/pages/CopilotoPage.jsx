@@ -304,7 +304,10 @@ export function CopilotoPage() {
     handleEnviarConsulta(prompt);
   };
 
-  const nombreMascotaVisible = mascota?.nombre || t('comun.tuMascotaDefault');
+  const tieneMascotaReal = Boolean(
+    mascota?.nombre && mascota.nombre !== 'Sin mascota registrada'
+  );
+  const nombreMascotaVisible = tieneMascotaReal ? mascota.nombre : t('comun.tuMascotaDefault');
 
   return (
     <PageWrapper className="w-full space-y-8 pb-20">
@@ -349,7 +352,7 @@ export function CopilotoPage() {
                   <button
                     type="button"
                     onClick={() => setFichaArgosAbierta(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-400/35 text-xs font-semibold transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#071927] hover:bg-[#0E2F47] text-cyan-200 border border-cyan-400/50 text-xs font-semibold transition-colors cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>Conoce a ARGOS</span>
@@ -410,10 +413,10 @@ export function CopilotoPage() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={TRANSICION_SUAVE}
-              className="rounded-3xl bg-[#111827] border border-white/10 shadow-2xl flex flex-col overflow-hidden h-[640px] sm:h-[680px]"
+              className="rounded-3xl bg-[#111827] border border-white/10 shadow-2xl flex flex-col overflow-hidden h-[clamp(440px,calc(100vh-14.5rem),600px)]"
             >
               {/* Barra Superior del Chat con Telemetría, Voz y Chequeo */}
-              <div className="px-5 py-3.5 border-b border-white/5 bg-[#162032]/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="px-5 py-3 border-b border-white/5 bg-[#162032]/80 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 gotox-radar-dot" />
                   <span className="font-semibold text-[#E8EDF5]">
@@ -434,7 +437,7 @@ export function CopilotoPage() {
                     }`}
                   >
                     <Heart className="w-3.5 h-3.5" />
-                    <span>{t('copilotoExt.chequeoBtn', { nombre: mascota?.nombre || t('copilotoExt.chequeoMascotaDefault') })}</span>
+                    <span>{t('copilotoExt.chequeoBtn', { nombre: tieneMascotaReal ? mascota.nombre : t('copilotoExt.chequeoMascotaDefault') })}</span>
                   </button>
 
                   {soportaVozSalida() && (

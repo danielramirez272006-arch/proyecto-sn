@@ -10,8 +10,45 @@ class DeepSeekSafeClient {
     this.temperature = env.deepseek?.temperature ?? 0.2;
     this.requestCountToday = 0;
     this.providerName = 'DeepSeek';
-    this.timeoutMs = parseInt(process.env.DEEPSEEK_TIMEOUT_MS || '20000', 10);
+    this.timeoutMs = parseInt(process.env.DEEPSEEK_TIMEOUT_MS || '35000', 10);
     this.chatSessions = new Map(); // session_id -> messages array
+  }
+
+  _safeParseJson(rawContent) {
+    const text = String(rawContent || '').trim();
+    if (!text) throw new Error('Respuesta vacía recibida de DeepSeek API');
+
+    const unfenced = text
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+
+    try {
+      return JSON.parse(unfenced);
+    } catch (_) {
+      const start = unfenced.indexOf('{');
+      const end = unfenced.lastIndexOf('}');
+      if (start !== -1 && end > start) {
+        const sliced = unfenced.slice(start, end + 1);
+        try {
+          return JSON.parse(sliced);
+        } catch (__) {
+          // Limpiar comas colgantes antes de } o ]
+          const repaired = sliced.replace(/,\s*([}\]])/g, '$1');
+          try {
+            return JSON.parse(repaired);
+          } catch (___) {}
+        }
+      }
+      // Si DeepSeek respondió en vivo pero con una comilla/coma rota, preservar su análisis real en lugar de caer al fallback genérico
+      return {
+        resumen_ejecutivo: unfenced.slice(0, 1500),
+        hallazgos: [],
+        prioridades: [],
+        proposed_actions: [],
+        parse_recovered: true,
+      };
+    }
   }
 
   isConfigured() {
@@ -52,6 +89,7 @@ class DeepSeekSafeClient {
           model: model || this.model,
           messages,
           temperature: temperature ?? this.temperature,
+          max_tokens: 1800,
           response_format: { type: 'json_object' }
         }),
         signal: AbortSignal.timeout(this.timeoutMs),
@@ -68,7 +106,7 @@ class DeepSeekSafeClient {
         throw new Error('Respuesta vacía recibida de DeepSeek API');
       }
 
-      return JSON.parse(content);
+      return this._safeParseJson(content);
     } catch (err) {
       console.warn(`[DeepSeek Client] Fallo en la llamada a DeepSeek (${err.message}). Activando motor heurístico local de respaldo.`);
       metricsCollector.recordDeepSeekCall(true);

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Gamepad2, Sparkles, WifiOff, Zap, ShieldCheck, Coins } from 'lucide-react';
+import { Gamepad2, Sparkles, WifiOff, Zap, ShieldCheck, Coins, Award, CheckCircle2, Lock } from 'lucide-react';
 import { PageWrapper } from '../components/PageWrapper';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
@@ -7,6 +7,7 @@ import { MinijuegoDino } from '../components/MinijuegoDino';
 import { useTema } from '../context/TemaContext';
 import { useSesion } from '../context/SesionContext';
 import { api } from '../shared/services/api-client';
+import { obtenerResumenLogros } from '../shared/services/dino-achievements';
 
 export function MinijuegoPage() {
   const { esClaro, esMorado } = useTema();
@@ -15,6 +16,14 @@ export function MinijuegoPage() {
   const [balance, setBalance] = useState(null);
   const [rewardMessage, setRewardMessage] = useState('');
   const [rewards, setRewards] = useState([]);
+  const [resumenLogros, setResumenLogros] = useState(() => obtenerResumenLogros());
+  const [filtroLogros, setFiltroLogros] = useState('todos'); // 'todos' | 'desbloqueados' | 'pendientes'
+
+  useEffect(() => {
+    const actualizarLogros = () => setResumenLogros(obtenerResumenLogros());
+    window.addEventListener('gotox:logros-dino', actualizarLogros);
+    return () => window.removeEventListener('gotox:logros-dino', actualizarLogros);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -144,6 +153,142 @@ export function MinijuegoPage() {
             </div>
           ))}
           <MinijuegoDino onGameStart={iniciarPartida} onGameOver={terminarPartida} />
+        </Card>
+
+        {/* Vitrina de Logros y Progreso de ARGOS Runner */}
+        <Card
+          className={`p-5 sm:p-6 rounded-3xl border shadow-sm space-y-5 ${
+            esClaro
+              ? 'bg-white border-slate-200/90'
+              : esMorado
+                ? 'bg-[#180A14] border-[#F27B91]/25'
+                : 'bg-[#111827] border-white/10'
+          }`}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Award className="w-5 h-5 text-cyan-500" />
+                <h2 className="font-serif text-xl sm:text-2xl font-bold">
+                  Logros de ARGOS Runner
+                </h2>
+                <Badge variant="info">
+                  {resumenLogros.desbloqueadosCount}/{resumenLogros.totalCount}
+                </Badge>
+              </div>
+              <p className="text-xs opacity-75">
+                Partidas jugadas: <strong>{resumenLogros.stats.totalRuns || 0}</strong> &bull; Distancia total:{' '}
+                <strong>{resumenLogros.stats.totalScore || 0} pts</strong> &bull; Premios dorados:{' '}
+                <strong>{resumenLogros.stats.totalBonuses || 0}</strong>
+              </p>
+            </div>
+
+            <div className="inline-flex rounded-xl p-1 border border-slate-200/80 dark:border-white/10 bg-slate-100/80 dark:bg-white/5 text-xs self-start sm:self-auto">
+              {[
+                { id: 'todos', label: 'Todos' },
+                { id: 'desbloqueados', label: 'Desbloqueados' },
+                { id: 'pendientes', label: 'Pendientes' }
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFiltroLogros(f.id)}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                    filtroLogros === f.id
+                      ? 'bg-[#501228] text-white shadow-2xs'
+                      : 'opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Barra global de completitud */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-semibold">
+              <span>Progreso general de vitrina</span>
+              <span className="font-mono">
+                {Math.round((resumenLogros.desbloqueadosCount / resumenLogros.totalCount) * 100)}%
+              </span>
+            </div>
+            <div className="h-2.5 w-full rounded-full bg-slate-200/80 dark:bg-white/10 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#501228] via-cyan-500 to-emerald-400 transition-all duration-300"
+                style={{
+                  width: `${Math.round((resumenLogros.desbloqueadosCount / resumenLogros.totalCount) * 100)}%`
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Cuadrícula de logros */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {resumenLogros.items
+              .filter((item) => {
+                if (filtroLogros === 'desbloqueados') return item.desbloqueado;
+                if (filtroLogros === 'pendientes') return !item.desbloqueado;
+                return true;
+              })
+              .map((logro) => (
+                <div
+                  key={logro.id}
+                  className={`p-4 rounded-2xl border flex flex-col justify-between gap-3 transition-all ${
+                    logro.desbloqueado
+                      ? 'border-cyan-400/50 bg-cyan-500/[0.07] dark:bg-cyan-500/10 shadow-2xs'
+                      : 'border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-white/[0.02] opacity-80'
+                  }`}
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <span
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl border ${
+                          logro.desbloqueado
+                            ? 'bg-cyan-500/15 border-cyan-400/40'
+                            : 'bg-slate-200/60 dark:bg-white/5 border-transparent grayscale'
+                        }`}
+                      >
+                        {logro.icono}
+                      </span>
+                      {logro.desbloqueado ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30">
+                          <CheckCircle2 className="w-3 h-3" />
+                          Logrado
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200/70 dark:bg-white/10 opacity-75">
+                          <Lock className="w-3 h-3" />
+                          {logro.categoria}
+                        </span>
+                      )}
+                    </div>
+
+                    <div>
+                      <h3 className="font-bold text-sm leading-snug">{logro.titulo}</h3>
+                      <p className="text-[11px] opacity-75 leading-relaxed mt-0.5">{logro.descripcion}</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1 pt-1">
+                    <div className="flex items-center justify-between text-[10px] font-mono opacity-75">
+                      <span>
+                        {logro.valorActual} / {logro.meta}
+                      </span>
+                      <span>{logro.porcentaje}%</span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          logro.desbloqueado ? 'bg-emerald-500' : 'bg-cyan-500'
+                        }`}
+                        style={{ width: `${logro.porcentaje}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+          </div>
         </Card>
 
         {/* Tarjetas informativas de mecánicas */}

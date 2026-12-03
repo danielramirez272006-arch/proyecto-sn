@@ -12,9 +12,36 @@ class GeminiSafeClient {
     this.currentDate = new Date().toISOString().slice(0, 10);
     this.requestCountToday = 0;
     this.providerName = 'Google Gemini';
-    this.timeoutMs = parseInt(process.env.GEMINI_TIMEOUT_MS || '9000', 10);
-    this.visionTimeoutMs = parseInt(process.env.GEMINI_VISION_TIMEOUT_MS || '14000', 10);
+    this.timeoutMs = parseInt(process.env.GEMINI_TIMEOUT_MS || '20000', 10);
+    this.visionTimeoutMs = parseInt(process.env.GEMINI_VISION_TIMEOUT_MS || '28000', 10);
     this.chatSessions = new Map(); // session_id -> array of { role: 'user' | 'model', content: string }
+  }
+
+  _safeParseJson(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text) throw new Error('Respuesta vacía recibida de Gemini API');
+
+    const unfenced = text
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+
+    try {
+      return JSON.parse(unfenced);
+    } catch (_) {
+      const start = unfenced.indexOf('{');
+      const end = unfenced.lastIndexOf('}');
+      if (start !== -1 && end > start) {
+        const sliced = unfenced.slice(start, end + 1);
+        try {
+          return JSON.parse(sliced);
+        } catch (__) {
+          const repaired = sliced.replace(/,\s*([}\]])/g, '$1');
+          return JSON.parse(repaired);
+        }
+      }
+      throw new Error('JSON inválido recibido de Gemini API');
+    }
   }
 
   isConfigured() {
@@ -58,6 +85,7 @@ class GeminiSafeClient {
         ],
         generationConfig: {
           temperature: temperature ?? 0.2,
+          maxOutputTokens: 1800,
           responseMimeType: 'application/json'
         }
       };
@@ -86,7 +114,7 @@ class GeminiSafeClient {
         throw new Error('Respuesta vacía recibida de Gemini API');
       }
 
-      return JSON.parse(rawText);
+      return this._safeParseJson(rawText);
     } catch (err) {
       console.warn(`[Gemini Client] Fallo en la llamada a Gemini (${err.message}). Activando motor heurístico local de respaldo.`);
       metricsCollector.recordGeminiCall(true);
@@ -366,13 +394,7 @@ class GeminiSafeClient {
           throw new Error('Respuesta vacía recibida de Gemini Vision API');
         }
 
-        const cleaned = rawText
-          .replace(/^```json\s*/i, '')
-          .replace(/^```\s*/i, '')
-          .replace(/\s*```$/i, '')
-          .trim();
-
-        const parsedJson = JSON.parse(cleaned);
+        const parsedJson = this._safeParseJson(rawText);
         return {
           ...parsedJson,
           _provider_meta: {

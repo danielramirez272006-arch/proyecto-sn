@@ -85,7 +85,19 @@ class PetVideoSmartSearchService {
           }
         }
       } catch (err) {
-        console.warn('[PetVideoSmartSearch] Error en Gemini, ejecutando motor heurístico local:', err.message);
+        console.warn('[PetVideoSmartSearch] Error en Gemini, intentando YouTube Live o heurística local:', err.message);
+      }
+    }
+
+    // 2.5. Si YouTube Data API v3 está configurada, buscar en vivo en YouTube antes de caer al catálogo mínimo local
+    if (allowYouTubeFallback && youtubeApiClient.isConfigured()) {
+      const ytLive = await this.discoverFromYouTube(cleanQuery, cleanQuery, null);
+      if (ytLive) {
+        return {
+          ...ytLive,
+          is_medical_emergency: isClinicalEmergency,
+          emergency_alert: this.buildEmergencyAlert(isClinicalEmergency)
+        };
       }
     }
 

@@ -90,13 +90,26 @@ function resolverEstiloEditorialPorNombre(altText = '', esClaro = false, esMorad
   };
 }
 
+function latLngToMapTileUrl(lat, lng, esClaro = false, zoom = 16) {
+  const numLat = Number.isFinite(Number(lat)) ? Number(lat) : 9.9333;
+  const numLng = Number.isFinite(Number(lng)) ? Number(lng) : -84.0833;
+  const n = 2 ** zoom;
+  const x = Math.floor(((numLng + 180) / 360) * n);
+  const latRad = (numLat * Math.PI) / 180;
+  const y = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
+  const style = esClaro ? 'rastertiles/voyager' : 'dark_all';
+  return `https://a.basemaps.cartocdn.com/${style}/${zoom}/${x}/${y}@2x.png`;
+}
+
 /**
- * Renderiza la fotografía real de un establecimiento o una portada editorial ilustrada por categoría
- * cuando no hay fotografía externa disponible.
+ * Renderiza la fotografía real de un establecimiento o el mapa real de su cuadra exacta
+ * con acceso directo a Google Maps cuando no hay fotografía verificada disponible.
  */
 export function LugarFoto({
   src,
   alt,
+  lat = null,
+  lng = null,
   photoMeta = null,
   cargando = false,
   className = 'w-full h-full object-cover',
@@ -140,6 +153,11 @@ export function LugarFoto({
       .trim();
     const subtituloEditorial =
       idioma === 'en' ? estiloEditorial.etiquetaEn : estiloEditorial.etiquetaEs;
+    const mapTileUrl = latLngToMapTileUrl(lat, lng, esClaro, 16);
+    const hasCoords = Number.isFinite(Number(lat)) && Number.isFinite(Number(lng));
+    const mapsQuery = hasCoords
+      ? `${nombreLimpio} ${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`
+      : `${nombreLimpio} Costa Rica`;
 
     return (
       <div
@@ -148,18 +166,21 @@ export function LugarFoto({
         style={{ color: colorTextoInline }}
         className={`relative w-full h-full flex flex-col items-center justify-center gap-2 p-5 text-center overflow-hidden bg-gradient-to-br ${estiloEditorial.gradiente} border-b border-white/10`}
       >
-        {/* Círculos arquitectónicos decorativos */}
-        <div
+        {/* Mapa real de la cuadra exacta del local (Carto/OSM, 100% gratis) */}
+        <img
+          src={mapTileUrl}
+          alt=""
           aria-hidden="true"
-          className="absolute -right-8 -top-8 w-32 h-32 rounded-full bg-[#F27B91]/15 blur-xl pointer-events-none"
+          loading="lazy"
+          className="absolute inset-0 w-full h-full object-cover opacity-55 scale-105 pointer-events-none select-none"
         />
         <div
           aria-hidden="true"
-          className="absolute -left-8 -bottom-8 w-28 h-28 rounded-full bg-[#501228]/25 blur-lg pointer-events-none"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-3 rounded-2xl border border-current/10 pointer-events-none"
+          className={`absolute inset-0 pointer-events-none ${
+            esClaro
+              ? 'bg-gradient-to-t from-white/90 via-white/55 to-white/40'
+              : 'bg-gradient-to-t from-[#090D14]/90 via-[#090D14]/55 to-[#090D14]/40'
+          }`}
         />
 
         <div className={`relative w-11 h-11 rounded-2xl border flex items-center justify-center ${fondoBadgeIcono}`}>
@@ -180,11 +201,11 @@ export function LugarFoto({
               <span>{t('fotoLugar.sinFoto')}</span>
             </p>
             <a
-              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${nombreLimpio} Costa Rica`)}`}
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`}
               target="_blank"
               rel="noreferrer"
               onClick={(e) => e.stopPropagation()}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold border border-current/20 bg-black/15 hover:bg-black/25 transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold border border-current/25 bg-black/25 hover:bg-black/40 backdrop-blur-xs transition-colors"
               style={{ color: colorTextoInline }}
             >
               <ExternalLink className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />

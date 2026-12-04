@@ -29,7 +29,7 @@ function securityHeaders(req, res, next) {
       "script-src 'self' https://accounts.google.com/gsi/client",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
       "font-src 'self' https://fonts.gstatic.com data:",
-      "img-src 'self' data: blob: https://*.supabase.co https://*.googleusercontent.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://img.youtube.com https://i.ytimg.com https://images.dog.ceo https://upload.wikimedia.org https://thumb.wikimedia.org",
+      "img-src 'self' data: blob: https://*.supabase.co https://*.googleusercontent.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com https://img.youtube.com https://i.ytimg.com https://images.dog.ceo https://upload.wikimedia.org https://thumb.wikimedia.org",
       "connect-src 'self' https://*.supabase.co https://accounts.google.com/gsi/",
       "frame-src https://accounts.google.com/gsi/ https://www.youtube-nocookie.com",
       "media-src 'self' blob: https://*.supabase.co",

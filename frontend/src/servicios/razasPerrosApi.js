@@ -345,9 +345,9 @@ export const PERFILES_RAZAS_FELINAS = [
     temperamento: 'Sereno, dulce y amante de lugares frescos y silenciosos',
     cuidadosGam: 'Cepillado diario y ambientes ventilados bajo techo (< 48 dB); limpiar lagrimales regularmente.',
     fotos: [
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/Astrolabe-Persian-18C.jpg/500px-Astrolabe-Persian-18C.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/2/25/Chocolate_Persian.jpg/500px-Chocolate_Persian.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/Persian_cat_2.JPG/500px-Persian_cat_2.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ac/Grouchy_Persian_cat_%28Unsplash%29.jpg/500px-Grouchy_Persian_cat_%28Unsplash%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/A_white_persian_cat_%284985430014%29.jpg/500px-A_white_persian_cat_%284985430014%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a9/Persian_cat_%284985433074%29.jpg/500px-Persian_cat_%284985433074%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'
     ]
   },
   {
@@ -472,7 +472,7 @@ export const PERFILES_RAZAS_FELINAS = [
     cuidadosGam: 'Control de peso e hidratación con fuentes de agua fresca.',
     fotos: [
       'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/85/Orange_tabby_cat_sitting_on_fallen_leaves-Hisashi-01.jpg/500px-Orange_tabby_cat_sitting_on_fallen_leaves-Hisashi-01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Orange_tabby_cat_sitting_on_fallen_leaves-Hisashi-01A.jpg/500px-Orange_tabby_cat_sitting_on_fallen_leaves-Hisashi-01A.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/Ginger_cat_on_the_street02.jpg/500px-Ginger_cat_on_the_street02.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
       'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c5/Orange_Tabby_Cat_2.jpg/500px-Orange_Tabby_Cat_2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'
     ]
   },
@@ -708,7 +708,7 @@ export const PERFILES_OTRAS_MASCOTAS = [
     temperamento: 'Social, muy inteligente y vocal',
     cuidadosGam: 'Control aviar periódico, juguetes destructibles seguros y respeto a normativa silvestre vigente.',
     fotos: [
-      'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0b/Ara_macao_MHNT.ZOO.2010.11.148.26.jpg/500px-Ara_macao_MHNT.ZOO.2010.11.148.26.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
+      'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5b/Scarlet_Macaws_at_Uvita_Beach%2C_Costa_Rica_03.jpg/500px-Scarlet_Macaws_at_Uvita_Beach%2C_Costa_Rica_03.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
       'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Scarlet_macaw_%28Ara_macao_cyanopterus%29_Copan.jpg/500px-Scarlet_macaw_%28Ara_macao_cyanopterus%29_Copan.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail',
       'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Scarlet_macaw_%28Ara_macao_cyanopterus%29_head_Copan.jpg/500px-Scarlet_macaw_%28Ara_macao_cyanopterus%29_head_Copan.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail'
     ]

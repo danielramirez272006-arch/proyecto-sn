@@ -170,7 +170,7 @@ class PetVisionTriageService {
       'Eres un asistente experto en pre-triaje visual veterinario y bienestar animal para Synodos Costa Rica (Gran Área Metropolitana - GAM).',
       'Tu objetivo es analizar la(s) fotografía(s) de una mascota y entregar SIEMPRE una orientación APROXIMADA en español claro, empático y responsable.',
       'REGLAS CRÍTICAS:',
-      '0. VALIDACIÓN OBLIGATORIA DE ANIMAL: Primero verifica si en la(s) fotografía(s) aparece realmente un animal o mascota (perro, gato, conejo, búho/ave, hámster, tortuga, reptil, etc.). Si la imagen muestra únicamente personas, objetos, comida, autos, paisajes, pantallas, documentos, texto o cualquier cosa que NO sea un animal real, devuelve OBLIGATORIAMENTE "is_pet_detected": false y "non_pet_reason": "descripción breve en español de lo que se ve en la imagen".',
+      '0. VALIDACIÓN OBLIGATORIA DE ANIMAL REAL: Primero verifica si en la(s) fotografía(s) aparece realmente un animal biológico vivo (perro, gato, conejo, búho/ave, hámster, tortuga, reptil, etc.). Si la imagen muestra personajes de ficción, caricaturas, dibujos, memes, avatares 3D, videojuegos, peluches, estatuas, personas, objetos, comida, autos, paisajes, pantallas, documentos, texto o cualquier cosa que NO sea un animal real, devuelve OBLIGATORIAMENTE "is_pet_detected": false y "non_pet_reason": "descripción breve en español de lo que se ve en la imagen", y NO generes diagnóstico veterinario.',
       '1. NUNCA afirmes que tu respuesta es un diagnóstico clínico definitivo; aclara siempre que es una estimación visual aproximada.',
       '2. Evalúa tanto el perfil físico aproximado (especie, raza/cruce probable, rango de peso en kg, etapa de edad, color de manto, condición corporal) como posibles problemas visibles en: patas/almohadillas (quemaduras por asfalto, espinas, heridas), piel/pelaje (alopecia, dermatitis, irritación, garrapatas), ojos/orejas (enrojecimiento, secreción, otitis), dientes/encías y postura/estrés térmico.',
       '3. Clasifica la gravedad en severity_level: "leve" (sin anomalías graves), "moderado" (signo visible que requiere consulta veterinaria en 24-48h) o "urgente" (problema grande, herida abierta, quemadura severa, sangrado, inflamación aguda, golpe de calor, infección ocular o dolor intenso que requiere ir al veterinario DE INMEDIATO).',
@@ -201,14 +201,11 @@ class PetVisionTriageService {
         .catch(() => null);
     }
 
-    if (aiResult && aiResult.is_pet_detected === false) {
-      const reason = sanitizePii(
-        aiResult.non_pet_reason ||
-          aiResult.visual_health_triage?.visual_summary ||
-          'no se detectó ningún animal en la fotografía'
-      );
+    const nonAnimalReason = this._detectNonAnimalRejection(aiResult);
+    if (nonAnimalReason) {
+      const reason = sanitizePii(nonAnimalReason);
       const err = new Error(
-        `Foto rechazada: la imagen no corresponde a una mascota (${reason}). Sube una foto real de tu perro, gato u otro animal.`
+        `Foto rechazada: la imagen no corresponde a un animal real (${reason}). Sube una foto real de tu perro, gato u otro animal.`
       );
       err.status = 400;
       err.code = 'NOT_A_PET_IMAGE';
@@ -462,7 +459,7 @@ class PetVisionTriageService {
     }
 
     return [
-      `Analiza ${imagesCount > 1 ? `estas ${imagesCount} fotografías` : 'esta fotografía'} y primero valida si aparece un animal/mascota real. Si NO hay ningún animal en la imagen, responde con "is_pet_detected": false y "non_pet_reason". Si SÍ hay un animal, devuelve un JSON con la siguiente estructura exacta:`,
+      `Analiza ${imagesCount > 1 ? `estas ${imagesCount} fotografías` : 'esta fotografía'} y primero valida si aparece un animal biológico real. Si la imagen es un personaje de ficción, meme, caricatura, dibujo, peluche, persona, objeto o cualquier cosa que NO sea un animal real, responde ÚNICAMENTE con {"is_pet_detected": false, "non_pet_reason": "qué aparece en la imagen"} sin diagnóstico. Si SÍ hay un animal real, devuelve un JSON con la siguiente estructura exacta:`,
       '{',
       '  "is_pet_detected": true,',
       '  "non_pet_reason": "",',
@@ -521,6 +518,53 @@ class PetVisionTriageService {
     ]
       .filter(Boolean)
       .join('\n');
+  }
+
+  _detectNonAnimalRejection(aiResult) {
+    if (!aiResult || typeof aiResult !== 'object') return null;
+
+    const rawFlag = aiResult.is_pet_detected;
+    const explicitFalse =
+      rawFlag === false ||
+      rawFlag === 0 ||
+      String(rawFlag ?? '').trim().toLowerCase() === 'false';
+
+    const nonPetReason = String(aiResult.non_pet_reason || '').trim();
+    const rawProfile = aiResult.approximate_profile || {};
+    const rawTriage = aiResult.visual_health_triage || {};
+
+    if (explicitFalse) {
+      return nonPetReason || rawTriage.visual_summary || 'no se detectó ningún animal real en la fotografía';
+    }
+
+    if (nonPetReason && rawFlag !== true) {
+      return nonPetReason;
+    }
+
+    const textToInspect = [
+      nonPetReason,
+      rawProfile.species,
+      rawProfile.estimated_breed,
+      rawTriage.visual_summary,
+      rawTriage.vet_escalation_message
+    ]
+      .filter(Boolean)
+      .join(' | ');
+
+    const nonAnimalPattern =
+      /(personaje de ficci[oó]n|ficci[oó]n|caricatura|dibujo animado|ilustraci[oó]n|meme\b|videojuego|peluche|juguete|estatua|maniqu[ií]|logotipo|captura de pantalla|no (?:corresponde|es|parece|muestra|se trata)(?: a| de)?(?: un| una)? (?:mascota|animal)(?: real| vivo)?|no hay (?:ning[uú]n )?(?:animal|mascota)|no es posible realizar un triaje)/i;
+
+    if (nonAnimalPattern.test(textToInspect)) {
+      return (
+        nonPetReason ||
+        rawProfile.estimated_breed ||
+        rawProfile.species ||
+        rawTriage.visual_summary ||
+        'la imagen no muestra un animal real'
+      );
+    }
+
+    return null;
   }
 
   _normalizeAndEnrichResult({ aiResult, focusArea, userNotes, petContext, imageTelemetry, liveComfort }) {

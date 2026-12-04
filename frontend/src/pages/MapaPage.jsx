@@ -309,10 +309,10 @@ export function MapaPage() {
       }));
       setLugaresExternosRaw(mapped);
       if (mapped[0] && Number.isFinite(mapped[0].lat) && Number.isFinite(mapped[0].lng)) {
-        enfocarMapa(mapped[0].lat, mapped[0].lng, 15);
+        moverMapa(mapped[0].lat, mapped[0].lng, 15);
       }
     },
-    [enfocarMapa]
+    [moverMapa]
   );
 
   // Mostrar únicamente resultados reales del Buscador IA / búsquedas activas (sin tarjetas estáticas viejas)

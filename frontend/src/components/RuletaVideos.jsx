@@ -183,14 +183,20 @@ const transformEntre = (desde, hacia) =>
   `translate(${desde.left - hacia.left}px, ${desde.top - hacia.top}px) ` +
   `scale(${desde.width / hacia.width}, ${desde.height / hacia.height})`;
 
-const urlReproductor = (id, inicio) =>
-  'https://www.youtube-nocookie.com/embed/' +
-  encodeURIComponent(id) +
-  '?autoplay=1&rel=0&playsinline=1&modestbranding=1' +
-  (inicio > 0 ? '&start=' + inicio : '');
+const urlReproductor = (id, inicio) => {
+  const sec = Math.max(0, Math.floor(Number(inicio) || 0));
+  return (
+    'https://www.youtube-nocookie.com/embed/' +
+    encodeURIComponent(id) +
+    '?autoplay=1&rel=0&playsinline=1&modestbranding=1' +
+    (sec > 0 ? '&start=' + sec : '')
+  );
+};
 
-const urlYouTube = (id, inicio) =>
-  'https://www.youtube.com/watch?v=' + encodeURIComponent(id) + (inicio > 0 ? '&t=' + inicio + 's' : '');
+const urlYouTube = (id, inicio) => {
+  const sec = Math.max(0, Math.floor(Number(inicio) || 0));
+  return 'https://www.youtube.com/watch?v=' + encodeURIComponent(id) + (sec > 0 ? '&t=' + sec + 's' : '');
+};
 
 const formatoTiempo = (s) => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
 

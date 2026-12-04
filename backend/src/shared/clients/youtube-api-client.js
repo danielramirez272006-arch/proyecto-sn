@@ -77,46 +77,6 @@ class YouTubeApiClient {
         thumbnail_url: 'https://i.ytimg.com/vi/SUjNL5V1XTs/hqdefault.jpg',
         species: 'perros',
         topic: 'primeros_auxilios'
-      },
-      {
-        youtube_id: 'MHLTo88pZyo',
-        canonical_url: 'https://www.youtube.com/watch?v=MHLTo88pZyo',
-        title: 'Cómo bañar a tu perro en casa paso a paso sin causarle estrés',
-        channel_title: 'Veterinaria Integral Costa Rica',
-        duration_seconds: 320,
-        thumbnail_url: 'https://i.ytimg.com/vi/MHLTo88pZyo/hqdefault.jpg',
-        species: 'perro',
-        topic: 'higiene'
-      },
-      {
-        youtube_id: 'jNQXAC9IVRw',
-        canonical_url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw',
-        title: 'Primeros auxilios básicos para gatos: qué hacer ante emergencias en casa',
-        channel_title: 'Mascotas Sanas CR',
-        duration_seconds: 410,
-        thumbnail_url: 'https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg',
-        species: 'gato',
-        topic: 'primeros_auxilios'
-      },
-      {
-        youtube_id: 'kXYiU_JCYtU',
-        canonical_url: 'https://www.youtube.com/watch?v=kXYiU_JCYtU',
-        title: 'Alimentación balanceada para cachorros y raciones adecuadas según el peso',
-        channel_title: 'Nutrición Animal Valle Central',
-        duration_seconds: 280,
-        thumbnail_url: 'https://i.ytimg.com/vi/kXYiU_JCYtU/hqdefault.jpg',
-        species: 'perro',
-        topic: 'alimentacion'
-      },
-      {
-        youtube_id: '9bZkp7q19f0',
-        canonical_url: 'https://www.youtube.com/watch?v=9bZkp7q19f0',
-        title: 'Cepillado dental en gatos y prevención de sarro sin dolor',
-        channel_title: 'Salud Felina Tica',
-        duration_seconds: 250,
-        thumbnail_url: 'https://i.ytimg.com/vi/9bZkp7q19f0/hqdefault.jpg',
-        species: 'gato',
-        topic: 'higiene'
       }
     ];
   }
@@ -142,7 +102,7 @@ class YouTubeApiClient {
     }
 
     try {
-      const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&q=${encodeURIComponent(query)}&maxResults=${maxResults}&key=${this.apiKey}`;
+      const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&safeSearch=strict&relevanceLanguage=es&q=${encodeURIComponent(query)}&maxResults=${maxResults}&key=${this.apiKey}`;
       const data = await httpClient.getJson(url, null, 4000);
 
       if (!data || !Array.isArray(data.items)) {

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { PageWrapper } from '../components/PageWrapper';
 import { CarnetDigital } from '../components/CarnetDigital';
 import { RuletaVideos } from '../components/RuletaVideos';
 import { SelectorFotoMascota } from '../components/SelectorFotoMascota';
 import { DetectorMascotaVision } from '../components/DetectorMascotaVision';
+import { LugarFoto } from '../components/LugarFoto';
 import { useSesion } from '../hooks/useSesion';
 import { useTema } from '../context/TemaContext';
 import { useIdioma } from '../context/IdiomaContext';
@@ -27,6 +29,10 @@ import {
 } from '../servicios/razasPerrosApi';
 import {
   Dog,
+  Cat,
+  Bird,
+  ScanSearch,
+  HeartPulse,
   ShieldCheck,
   PhoneCall,
   Heart,
@@ -78,7 +84,8 @@ const DIRECTORIO_VETERINARIO_GAM = [
 export function MiMascotaPage() {
   const { mascota, usuario, guardarBovedaBackend } = useSesion();
   const { esClaro, esMorado } = useTema();
-  const { t } = useIdioma();
+  const { t, idioma } = useIdioma();
+  const [seccionActiva, setSeccionActiva] = useState('perfil'); // 'perfil' | 'detector' | 'explorar'
 
   const tieneMascotaRegistrada = Boolean(
     mascota?.nombre && mascota.nombre !== 'Sin mascota registrada'
@@ -238,9 +245,29 @@ export function MiMascotaPage() {
   };
 
   const fotoMascotaActiva = mascotaVista.foto || null;
+  const etiquetasTabs = idioma === 'en'
+    ? { perfil: 'Profile & Health', detector: 'AI Pet Detector', explorar: 'Breeds, SOS & Venues' }
+    : idioma === 'zh'
+      ? { perfil: '档案与健康', detector: 'AI 宠物检测', explorar: '品种、SOS 与场所' }
+      : { perfil: 'Perfil y Salud', detector: 'Detector IA', explorar: 'Razas, SOS y Lugares' };
+
+  const etiquetaEspecie = (id) => {
+    if (idioma === 'en') {
+      if (id === 'Canino') return 'Dogs';
+      if (id === 'Felino') return 'Cats';
+      return 'Rabbits, Owls & Others';
+    }
+    if (idioma === 'zh') {
+      if (id === 'Canino') return '狗狗';
+      if (id === 'Felino') return '猫咪';
+      return '兔子、猫头鹰及其他';
+    }
+    const found = ESPECIES_MASCOTAS.find((e) => e.id === id);
+    return found?.label || id;
+  };
 
   return (
-    <PageWrapper className="space-y-8">
+    <PageWrapper className="space-y-8 pb-24">
       {/* Encabezado */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-current/10">
         <div>
@@ -356,7 +383,50 @@ export function MiMascotaPage() {
         </div>
       ) : (
         /* CASO B: Usuario con mascota */
-        <div className="space-y-10">
+        <div className="space-y-8">
+          {/* Navegación Editorial por Sub-Pestañas */}
+          <div
+            className={`p-1.5 rounded-2xl border flex flex-wrap gap-1.5 w-full sm:w-fit ${
+              esClaro
+                ? 'bg-slate-100/90 border-slate-200'
+                : esMorado
+                  ? 'bg-[#1D0B16] border-[#F27B91]/20'
+                  : 'bg-[#0F172A] border-white/10'
+            }`}
+          >
+            {[
+              { id: 'perfil', label: etiquetasTabs.perfil, Icono: HeartPulse },
+              { id: 'detector', label: etiquetasTabs.detector, Icono: ScanSearch },
+              { id: 'explorar', label: etiquetasTabs.explorar, Icono: Compass }
+            ].map(({ id, label, Icono }) => {
+              const activa = seccionActiva === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setSeccionActiva(id)}
+                  className={`relative px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                    activa
+                      ? 'text-white'
+                      : esClaro
+                        ? 'text-slate-600 hover:text-slate-900'
+                        : 'text-slate-300/75 hover:text-white'
+                  }`}
+                >
+                  {activa && (
+                    <motion.span
+                      layoutId="mascotaTabPill"
+                      transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                      className="absolute inset-0 rounded-xl bg-gradient-to-r from-[#501228] to-[#7B1E3F] border border-[#F27B91]/40 shadow-md"
+                    />
+                  )}
+                  <Icono className="w-4 h-4 relative z-10" />
+                  <span className="relative z-10">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
           {/* Panel Editor / Registro Inline con Foto del Perro */}
           {(editandoMascota || !tieneMascotaRegistrada) && (
             <div
@@ -508,21 +578,34 @@ export function MiMascotaPage() {
             </div>
           )}
 
-          {/* Grilla Superior: Carnet 3D + Foto & Datos Resumidos */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            <div className="lg:col-span-6 space-y-4">
-              <span className="text-xs uppercase font-bold tracking-wider opacity-60 block">
+          {/* Grilla Superior: Carnet 3D + Resumen Unificado (Solo en Perfil y Salud) */}
+          {seccionActiva === 'perfil' && (
+          <motion.div
+            key="tab-perfil-hero"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
+            className={`p-5 sm:p-7 rounded-3xl border grid grid-cols-1 lg:grid-cols-12 gap-8 items-center ${
+              esClaro
+                ? 'bg-gradient-to-br from-[#FDF2F6] via-white to-slate-50 border-slate-200 shadow-sm'
+                : esMorado
+                  ? 'bg-gradient-to-br from-[#2B0F1E] via-[#180A14] to-[#12060E] border-[#F27B91]/25 shadow-xl'
+                  : 'bg-gradient-to-br from-[#1A1325] via-[#111827] to-[#0B101B] border-white/10 shadow-xl'
+            }`}
+          >
+            <div className="lg:col-span-6 space-y-3">
+              <span className="text-[11px] uppercase font-bold tracking-wider opacity-70 block">
                 {t('mascotaPage.carnetTag')}
               </span>
               <CarnetDigital mascota={mascotaVista} interactivo={true} />
-              <p className="text-[11px] opacity-60 text-center">
+              <p className="text-[11px] opacity-70 text-center">
                 {t('mascotaPage.carnetSub')}
               </p>
             </div>
 
             <div
-              className={`lg:col-span-6 p-6 sm:p-8 rounded-3xl border shadow-sm space-y-6 ${
-                esClaro ? 'bg-white border-slate-200' : esMorado ? 'bg-[#180A14] border-[#F27B91]/20' : 'bg-[#111827] border-white/10'
+              className={`lg:col-span-6 p-6 rounded-2xl border space-y-5 ${
+                esClaro ? 'bg-white/90 border-slate-200' : esMorado ? 'bg-[#1D0B16]/90 border-[#F27B91]/20' : 'bg-[#0F172A]/80 border-white/10'
               }`}
             >
               <div className="flex items-center justify-between pb-3 border-b border-current/10 gap-3">
@@ -589,11 +672,36 @@ export function MiMascotaPage() {
                   {t('mascotaPage.avisoBiometria')}
                 </span>
               </div>
+
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setSeccionActiva('detector')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#501228] text-white hover:bg-[#6E1E3A] border border-[#F27B91]/40 transition-all cursor-pointer"
+                >
+                  <ScanSearch className="w-3.5 h-3.5" />
+                  <span>{etiquetasTabs.detector}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSeccionActiva('explorar')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border border-current/15 hover:border-[#F27B91]/40 transition-all cursor-pointer"
+                >
+                  <Compass className="w-3.5 h-3.5 text-[#F27B91]" />
+                  <span>{etiquetasTabs.explorar}</span>
+                </button>
+              </div>
             </div>
-          </div>
+          </motion.div>
+          )}
 
           {/* Apartado de Razas y Galería de Fotos: al elegir una raza muestra sus fotos directamente */}
-          <div
+          {seccionActiva === 'explorar' && (
+          <motion.div
+            key="tab-explorar-razas"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
             className={`p-6 sm:p-8 rounded-3xl border shadow-sm space-y-6 ${
               esClaro ? 'bg-white border-slate-200' : esMorado ? 'bg-[#180A14] border-[#F27B91]/20' : 'bg-[#111827] border-white/10'
             }`}
@@ -617,6 +725,7 @@ export function MiMascotaPage() {
             <div className="flex flex-wrap gap-2 pb-1">
               {ESPECIES_MASCOTAS.map((esp) => {
                 const activa = especieApartado === esp.id;
+                const IconoEsp = esp.id === 'Felino' ? Cat : esp.id === 'Exótico' ? Bird : Dog;
                 return (
                   <button
                     key={esp.id}
@@ -626,13 +735,14 @@ export function MiMascotaPage() {
                       const lista = obtenerPerfilesPorEspecie(esp.id);
                       if (lista[0]) setRazaApartadoId(lista[0].id);
                     }}
-                    className={`px-4 py-2 rounded-2xl text-xs font-bold border transition-all cursor-pointer ${
+                    className={`px-4 py-2 rounded-2xl text-xs font-bold border transition-all cursor-pointer inline-flex items-center gap-2 ${
                       activa
                         ? 'bg-[#501228] text-white border-[#F27B91]/50 shadow-sm'
                         : 'bg-current/5 border-current/10 opacity-80 hover:opacity-100'
                     }`}
                   >
-                    {esp.icono} {esp.label}
+                    <IconoEsp className="w-3.5 h-3.5" />
+                    <span>{etiquetaEspecie(esp.id)}</span>
                   </button>
                 );
               })}
@@ -771,10 +881,16 @@ export function MiMascotaPage() {
                 </div>
               </div>
             )}
-          </div>
+          </motion.div>
+          )}
 
           {/* RED SOS DE MASCOTAS EXTRAVIADAS & ALERTA COMUNITARIA GAM */}
-          <div
+          {seccionActiva === 'explorar' && (
+          <motion.div
+            key="tab-explorar-sos"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
             className={`p-6 sm:p-8 rounded-3xl border shadow-sm space-y-5 ${
               esClaro ? 'bg-white border-slate-200' : esMorado ? 'bg-[#180A14] border-rose-500/30' : 'bg-[#111827] border-rose-500/25'
             }`}
@@ -944,10 +1060,16 @@ export function MiMascotaPage() {
                 </div>
               ))}
             </div>
-          </div>
+          </motion.div>
+          )}
 
           {/* AGENDA DE RECORDATORIOS MÉDICOS, VACUNACIÓN Y CUIDADOS (CON DESCARGA .ICS) */}
-          <div
+          {seccionActiva === 'perfil' && (
+          <motion.div
+            key="tab-perfil-agenda"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
             className={`p-6 sm:p-8 rounded-3xl border shadow-sm space-y-5 ${
               esClaro ? 'bg-white border-slate-200' : esMorado ? 'bg-[#180A14] border-[#F27B91]/20' : 'bg-[#111827] border-white/10'
             }`}
@@ -1098,10 +1220,18 @@ export function MiMascotaPage() {
                 </div>
               ))}
             </div>
-          </div>
+          </motion.div>
+          )}
 
           {/* Directorio Veterinario de Emergencia 24/7 */}
-          <div className="space-y-4">
+          {seccionActiva === 'perfil' && (
+          <motion.div
+            key="tab-perfil-vets"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
+            className="space-y-4"
+          >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h2 className="font-serif font-bold text-2xl tracking-tight">{t('mascotaPage.vetTag')}</h2>
@@ -1146,10 +1276,18 @@ export function MiMascotaPage() {
                 </div>
               ))}
             </div>
-          </div>
+          </motion.div>
+          )}
 
           {/* Terrazas y Espacios Pet-Friendly Recomendados */}
-          <div className="space-y-4">
+          {seccionActiva === 'explorar' && (
+          <motion.div
+            key="tab-explorar-lugares"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
+            className="space-y-4"
+          >
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="font-serif font-bold text-2xl tracking-tight">
@@ -1168,12 +1306,12 @@ export function MiMascotaPage() {
                 <div
                   key={lugar.id}
                   onClick={() => setLugarSeleccionado(lugar)}
-                  className={`p-4 rounded-3xl border shadow-sm hover:shadow-xl transition-all cursor-pointer space-y-3 ${
+                  className={`p-4 rounded-3xl border shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all cursor-pointer space-y-3 ${
                     esClaro ? 'bg-white border-slate-200' : esMorado ? 'bg-[#180A14] border-[#F27B91]/20' : 'bg-[#162032] border-white/10'
                   }`}
                 >
                   <div className="relative h-36 rounded-2xl overflow-hidden bg-slate-800">
-                    <img src={lugar.imagen} alt={lugar.nombre} className="w-full h-full object-cover" />
+                    <LugarFoto src={lugar.imagen} alt={lugar.nombre} className="w-full h-full object-cover" />
                     <span className="absolute bottom-2 left-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-black/60 text-white backdrop-blur-sm">
                       {lugar.decibelios} dB &bull; {lugar.zona}
                     </span>
@@ -1185,17 +1323,33 @@ export function MiMascotaPage() {
                 </div>
               ))}
             </div>
-          </div>
+          </motion.div>
+          )}
 
           {/* Detector de Mascotas & Pre-Triaje Visual IA */}
-          <div className="pt-4 border-t border-current/10">
-            <DetectorMascotaVision compact />
-          </div>
+          {seccionActiva === 'detector' && (
+          <motion.div
+            key="tab-detector"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
+          >
+            <DetectorMascotaVision />
+          </motion.div>
+          )}
 
           {/* Videos Educativos Aprobados */}
-          <div className="pt-4 border-t border-current/10">
+          {seccionActiva === 'explorar' && (
+          <motion.div
+            key="tab-explorar-videos"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25 }}
+            className="pt-4 border-t border-current/10"
+          >
             <RuletaVideos />
-          </div>
+          </motion.div>
+          )}
         </div>
       )}
 

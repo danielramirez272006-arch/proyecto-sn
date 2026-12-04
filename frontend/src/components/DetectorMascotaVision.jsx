@@ -19,13 +19,14 @@ import {
   Scale,
   HeartPulse,
   Link2,
-  X
+  X,
+  ScanSearch
 } from 'lucide-react';
 import { Card } from './ui/Card';
 import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
-import { ArgosAvatar } from './avatares/ArgosAvatar';
 import { useTema } from '../context/TemaContext';
+import { useIdioma } from '../context/IdiomaContext';
 import { useSesion } from '../hooks/useSesion';
 import { fileToCompressedDataUrl, petVisionService } from '../shared/services/pet-vision-service';
 
@@ -42,13 +43,110 @@ const FOCUS_AREAS_DEFAULT = [
   { id: 'golpe_calor_respiracion', label: 'Estrés Térmico, Jadeo Excesivo o Golpe de Calor' }
 ];
 
-const SINTOMAS_RAPIDOS = [
-  'Decaído o sin apetito',
-  'Cojera o molestia al caminar',
-  'Piel roja o picazón',
-  'Ojos llorosos o secreción',
-  'Jadeo excesivo'
-];
+const SINTOMAS_RAPIDOS_I18N = {
+  es: ['Decaído o sin apetito', 'Cojera o molestia al caminar', 'Piel roja o picazón', 'Ojos llorosos o secreción', 'Jadeo excesivo'],
+  en: ['Lethargic or no appetite', 'Limping or pain walking', 'Red skin or itching', 'Watery eyes or discharge', 'Excessive panting'],
+  zh: ['精神萎靡或食欲不振', '跛行或行走疼痛', '皮肤发红或瘙痒', '流泪或眼部分泌物', '过度喘气']
+};
+
+const TEXTOS_VISION = {
+  es: {
+    titulo: 'Detector de Mascotas & Pre-Triaje Visual IA',
+    soloReales: 'Solo animales reales',
+    subtitulo: 'Sube de 1 a 3 fotos reales de tu perro, gato u otra mascota para estimar raza, peso aproximado, estado visual y clínicas GAM cercanas.',
+    usarFoto: 'Usar foto de',
+    miMascota: 'mi mascota',
+    paso1: '1. Fotografías',
+    usarUrl: 'Usar enlace URL',
+    ocultarUrl: 'Ocultar URL',
+    soltar: 'Suelta tus fotos aquí',
+    agregarOtra: 'Agregar otra foto',
+    arrastra: 'Arrastra o haz clic para subir fotos',
+    exif: 'Limpiamos metadatos EXIF/GPS automáticamente (Ley N.º 8968)',
+    paso2: '2. Área a evaluar',
+    paso3: '3. Síntomas u observaciones (opcional)',
+    phSintomas: 'Ej.: Se lame mucho la pata delantera derecha después de caminar al mediodía, o tiene enrojecimiento en la oreja...',
+    comparar: 'Comparar evolución contra un análisis previo (opcional)',
+    nuevoIndep: 'Nuevo análisis independiente',
+    aviso: 'Orientación aproximada por IA; no reemplaza consulta veterinaria.',
+    gpsActivo: 'GPS activo (clínicas cercanas)',
+    gpsDetectando: 'Detectando GPS...',
+    gpsActivar: 'Activar GPS cercano',
+    analizando: 'Analizando con Gemini Vision...',
+    compararBtn: 'Comparar evolución',
+    analizarBtn: 'Analizar mascota',
+    historialTitulo: 'Historial Reciente de Pre-Triaje Visual',
+    actualizar: 'Actualizar',
+    cargando: 'Cargando...',
+    sinHistorial: 'Aún no hay análisis recientes registrados en esta sesión.',
+    ver: 'Ver',
+    seguir: 'Seguir'
+  },
+  en: {
+    titulo: 'AI Pet Detector & Visual Pre-Triage',
+    soloReales: 'Real animals only',
+    subtitulo: 'Upload 1 to 3 real photos of your dog, cat, or other pet to estimate breed, approximate weight, visual condition, and nearby GAM clinics.',
+    usarFoto: 'Use photo of',
+    miMascota: 'my pet',
+    paso1: '1. Photographs',
+    usarUrl: 'Use image URL',
+    ocultarUrl: 'Hide URL',
+    soltar: 'Drop your photos here',
+    agregarOtra: 'Add another photo',
+    arrastra: 'Drag & drop or click to upload photos',
+    exif: 'EXIF/GPS metadata is stripped automatically (Law No. 8968)',
+    paso2: '2. Area to evaluate',
+    paso3: '3. Symptoms or notes (optional)',
+    phSintomas: 'E.g., Licking front right paw after noon walk, or redness in ear...',
+    comparar: 'Compare evolution against a previous analysis (optional)',
+    nuevoIndep: 'New independent analysis',
+    aviso: 'Approximate AI guidance; does not replace a veterinary exam.',
+    gpsActivo: 'GPS active (nearby clinics)',
+    gpsDetectando: 'Detecting GPS...',
+    gpsActivar: 'Enable nearby GPS',
+    analizando: 'Analyzing with Gemini Vision...',
+    compararBtn: 'Compare progress',
+    analizarBtn: 'Analyze pet',
+    historialTitulo: 'Recent Visual Pre-Triage History',
+    actualizar: 'Refresh',
+    cargando: 'Loading...',
+    sinHistorial: 'No recent analyses recorded in this session yet.',
+    ver: 'View',
+    seguir: 'Follow up'
+  },
+  zh: {
+    titulo: 'AI 宠物识别与视觉预检分诊',
+    soloReales: '仅限真实动物',
+    subtitulo: '上传 1 至 3 张真实宠物照片，即可估算品种、体重范围、外观健康状况并推荐附近的 24 小时动物医院。',
+    usarFoto: '使用照片：',
+    miMascota: '我的宠物',
+    paso1: '1. 上传照片',
+    usarUrl: '使用图片链接',
+    ocultarUrl: '隐藏链接',
+    soltar: '将照片拖放到此处',
+    agregarOtra: '添加更多照片',
+    arrastra: '拖放或点击上传照片',
+    exif: '自动清除 EXIF/GPS 隐私元数据（第 8968 号法）',
+    paso2: '2. 评估部位',
+    paso3: '3. 症状或观察记录（可选）',
+    phSintomas: '例如：中午散步后频繁舔右前爪，或耳朵发红...',
+    comparar: '与历史分析对比变化趋势（可选）',
+    nuevoIndep: '新的独立分析',
+    aviso: 'AI 辅助参考建议，不能替代执业兽医的面对面诊断。',
+    gpsActivo: 'GPS 已开启（优先附近医院）',
+    gpsDetectando: '正在定位...',
+    gpsActivar: '开启附近定位',
+    analizando: '正在使用 Gemini Vision 分析...',
+    compararBtn: '对比变化',
+    analizarBtn: '开始识别与分析',
+    historialTitulo: '近期视觉预检记录',
+    actualizar: '刷新',
+    cargando: '加载中...',
+    sinHistorial: '当前会话暂无分析记录。',
+    ver: '查看',
+    seguir: '跟进'
+  }
+};
 
 function badgePorSeveridad(level) {
   if (level === 'urgente') return { variant: 'danger', label: 'URGENTE · Atención Inmediata' };
@@ -58,8 +156,11 @@ function badgePorSeveridad(level) {
 
 export function DetectorMascotaVision({ compact = false }) {
   const { esClaro, esMorado } = useTema();
+  const { idioma } = useIdioma();
   const { mascota } = useSesion();
   const fileInputRef = useRef(null);
+  const tv = TEXTOS_VISION[idioma] || TEXTOS_VISION.es;
+  const sintomasChips = SINTOMAS_RAPIDOS_I18N[idioma] || SINTOMAS_RAPIDOS_I18N.es;
 
   const [focusAreas, setFocusAreas] = useState(FOCUS_AREAS_DEFAULT);
   const [focusArea, setFocusArea] = useState('general');
@@ -263,28 +364,28 @@ export function DetectorMascotaVision({ compact = false }) {
         {/* Cabecera */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-current/10">
           <div className="flex items-center gap-3.5">
-            <div className="w-13 h-13 rounded-2xl bg-gradient-to-br from-[#071927] to-[#132f45] border border-cyan-400/50 shadow-[0_0_20px_-4px_rgba(34,211,238,0.35)] flex items-center justify-center shrink-0 p-1.5">
-              <ArgosAvatar mood={analizando ? 'pensativo' : resultado ? 'emocionado' : 'curioso'} className="w-full h-full" size={44} conFondo={false} />
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#501228] to-[#89284B] border border-[#F27B91]/40 shadow-[0_8px_20px_-6px_rgba(242,123,145,0.45)] flex items-center justify-center shrink-0 text-[#F27B91]">
+              <ScanSearch className="w-6 h-6" />
             </div>
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-serif font-bold text-lg sm:text-xl tracking-tight">
-                  Detector de Mascotas &amp; Pre-Triaje Visual IA
+                  {tv.titulo}
                 </h3>
                 <Badge variant="info">Gemini Vision</Badge>
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-300 border border-emerald-500/25">
-                  Solo animales reales
+                  {tv.soloReales}
                 </span>
               </div>
               <p className="text-xs opacity-75 leading-relaxed">
-                Sube de 1 a 3 fotos reales de tu perro, gato u otra mascota para estimar raza, peso aproximado, estado visual y clínicas GAM cercanas.
+                {tv.subtitulo}
               </p>
             </div>
           </div>
 
           {(mascota?.foto || mascota?.photoUrl) && (
             <Button type="button" size="sm" variant="secondary" icon={Dog} onClick={usarFotoPerfilMascota}>
-              Usar foto de {mascota?.nombre || 'mi mascota'}
+              {tv.usarFoto} {mascota?.nombre || tv.miMascota}
             </Button>
           )}
         </div>
@@ -296,7 +397,7 @@ export function DetectorMascotaVision({ compact = false }) {
             <div className="lg:col-span-5 space-y-3">
               <div className="flex items-center justify-between">
                 <label className="block text-xs font-bold uppercase tracking-wider opacity-80">
-                  1. Fotografías ({imagenes.length}/3)
+                  {tv.paso1} ({imagenes.length}/3)
                 </label>
                 {imagenes.length === 0 && (
                   <button
@@ -305,7 +406,7 @@ export function DetectorMascotaVision({ compact = false }) {
                     className="inline-flex items-center gap-1 text-[11px] font-semibold opacity-75 hover:opacity-100 text-[#501228] dark:text-[#F27B91] cursor-pointer"
                   >
                     <Link2 className="w-3 h-3" />
-                    <span>{mostrarUrl ? 'Ocultar URL' : 'Usar enlace URL'}</span>
+                    <span>{mostrarUrl ? tv.ocultarUrl : tv.usarUrl}</span>
                   </button>
                 )}
               </div>
@@ -323,7 +424,7 @@ export function DetectorMascotaVision({ compact = false }) {
                     ? 'border-[#F27B91] bg-[#501228]/15 scale-[1.01]'
                     : esClaro
                       ? 'border-slate-300 hover:border-[#501228] bg-gradient-to-b from-slate-50 to-white'
-                      : 'border-white/20 hover:border-cyan-400/60 bg-gradient-to-b from-white/[0.04] to-transparent'
+                      : 'border-white/20 hover:border-[#F27B91]/60 bg-gradient-to-b from-white/[0.04] to-transparent'
                 }`}
               >
                 <input
@@ -340,13 +441,13 @@ export function DetectorMascotaVision({ compact = false }) {
                 <div className="space-y-0.5">
                   <p className="text-xs sm:text-sm font-semibold">
                     {arrastrando
-                      ? 'Suelta tus fotos aquí'
+                      ? tv.soltar
                       : imagenes.length > 0
-                        ? `Agregar otra foto (${imagenes.length}/3)`
-                        : 'Arrastra o haz clic para subir fotos'}
+                        ? `${tv.agregarOtra} (${imagenes.length}/3)`
+                        : tv.arrastra}
                   </p>
                   <p className="text-[11px] opacity-65">
-                    Limpiamos metadatos EXIF/GPS automáticamente (Ley N.º 8968)
+                    {tv.exif}
                   </p>
                 </div>
               </div>
@@ -400,7 +501,7 @@ export function DetectorMascotaVision({ compact = false }) {
               <div className="space-y-3.5">
                 <div>
                   <label htmlFor="vision-focus-area" className="block text-xs font-bold uppercase tracking-wider opacity-80 mb-1.5">
-                    2. Área a evaluar
+                    {tv.paso2}
                   </label>
                   <select
                     id="vision-focus-area"
@@ -418,18 +519,18 @@ export function DetectorMascotaVision({ compact = false }) {
 
                 <div className="space-y-2">
                   <label htmlFor="vision-symptoms" className="block text-xs font-bold uppercase tracking-wider opacity-80">
-                    3. Síntomas u observaciones (opcional)
+                    {tv.paso3}
                   </label>
                   <textarea
                     id="vision-symptoms"
                     rows={3}
                     value={sintomas}
                     onChange={(e) => setSintomas(e.target.value)}
-                    placeholder="Ej.: Se lame mucho la pata delantera derecha después de caminar al mediodía, o tiene enrojecimiento en la oreja..."
+                    placeholder={tv.phSintomas}
                     className={`w-full px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm focus:ring-2 focus:ring-[#F27B91]/40 focus:border-[#F27B91]/60 outline-none transition-all ${superficieInput}`}
                   />
                   <div className="flex flex-wrap gap-1.5">
-                    {SINTOMAS_RAPIDOS.map((chip) => (
+                    {sintomasChips.map((chip) => (
                       <button
                         key={chip}
                         type="button"
@@ -445,8 +546,8 @@ export function DetectorMascotaVision({ compact = false }) {
                 {historial.length > 0 && (
                   <div>
                     <label htmlFor="vision-followup" className="block text-[11px] font-semibold opacity-80 mb-1.5 flex items-center gap-1.5">
-                      <GitCompare className="w-3.5 h-3.5 text-cyan-500" />
-                      <span>Comparar evolución contra un análisis previo (opcional)</span>
+                      <GitCompare className="w-3.5 h-3.5 text-[#F27B91]" />
+                      <span>{tv.comparar}</span>
                     </label>
                     <select
                       id="vision-followup"
@@ -454,7 +555,7 @@ export function DetectorMascotaVision({ compact = false }) {
                       onChange={(e) => setPreviousAnalysisId(e.target.value)}
                       className={`w-full px-3.5 py-2 rounded-xl border text-xs focus:ring-2 focus:ring-[#F27B91]/40 focus:border-[#F27B91]/60 outline-none transition-all ${superficieInput}`}
                     >
-                      <option value="">Nuevo análisis independiente</option>
+                      <option value="">{tv.nuevoIndep}</option>
                       {historial.map((h) => {
                         let inp = {};
                         try {
@@ -476,7 +577,7 @@ export function DetectorMascotaVision({ compact = false }) {
                 <div className="flex flex-wrap items-center gap-2 text-[11px] opacity-80">
                   <span className="flex items-center gap-1.5">
                     <ShieldAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                    <span>Orientación aproximada por IA; no reemplaza consulta veterinaria.</span>
+                    <span>{tv.aviso}</span>
                   </span>
                   <button
                     type="button"
@@ -487,15 +588,15 @@ export function DetectorMascotaVision({ compact = false }) {
                     <MapPin className={`w-3 h-3 ${estadoUbicacion === 'activa' ? 'text-emerald-400' : 'text-[#F27B91]'}`} />
                     <span>
                       {estadoUbicacion === 'activa'
-                        ? 'GPS activo (clínicas cercanas)'
+                        ? tv.gpsActivo
                         : estadoUbicacion === 'detectando'
-                          ? 'Detectando GPS...'
-                          : 'Activar GPS cercano'}
+                          ? tv.gpsDetectando
+                          : tv.gpsActivar}
                     </span>
                   </button>
                 </div>
                 <Button type="submit" variant="primary" icon={Sparkles} disabled={analizando}>
-                  {analizando ? 'Analizando con Gemini Vision...' : previousAnalysisId ? 'Comparar evolución' : 'Analizar mascota'}
+                  {analizando ? tv.analizando : previousAnalysisId ? tv.compararBtn : tv.analizarBtn}
                 </Button>
               </div>
             </div>
@@ -839,8 +940,8 @@ export function DetectorMascotaVision({ compact = false }) {
       <Card className="p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h4 className="font-serif font-bold text-sm sm:text-base flex items-center gap-2">
-            <History className="w-4 h-4 text-cyan-500" />
-            <span>Historial Reciente de Pre-Triaje Visual</span>
+            <History className="w-4 h-4 text-[#F27B91]" />
+            <span>{tv.historialTitulo}</span>
           </h4>
           <Button
             type="button"
@@ -850,13 +951,13 @@ export function DetectorMascotaVision({ compact = false }) {
             disabled={cargandoHistorial}
             onClick={cargarDatosIniciales}
           >
-            {cargandoHistorial ? 'Cargando...' : 'Actualizar'}
+            {cargandoHistorial ? tv.cargando : tv.actualizar}
           </Button>
         </div>
 
         {historial.length === 0 ? (
           <p className="text-xs opacity-70">
-            Aún no hay análisis recientes registrados en esta sesión.
+            {tv.sinHistorial}
           </p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -894,7 +995,7 @@ export function DetectorMascotaVision({ compact = false }) {
                       variant="secondary"
                       onClick={() => cargarReporteDesdeHistorial(aId)}
                     >
-                      Ver
+                      {tv.ver}
                     </Button>
                     <Button
                       type="button"
@@ -905,7 +1006,7 @@ export function DetectorMascotaVision({ compact = false }) {
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
                     >
-                      Seguir
+                      {tv.seguir}
                     </Button>
                   </div>
                 </div>

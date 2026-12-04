@@ -446,12 +446,12 @@ class PetCareVideosService {
       const defaultVideos = [
         {
           id: 'vid_seed_perros_higiene',
-          youtube_id: 'c2eWkJ3bA78',
-          youtube_url: 'https://www.youtube.com/watch?v=c2eWkJ3bA78',
+          youtube_id: 'MHLTo88pZyo',
+          youtube_url: 'https://www.youtube.com/watch?v=MHLTo88pZyo',
           title: 'Cómo bañar y cuidar el pelaje de tu perro paso a paso',
           channel_title: 'ExpertoAnimal',
           duration_seconds: 315,
-          thumbnail_url: 'https://i.ytimg.com/vi/c2eWkJ3bA78/hqdefault.jpg',
+          thumbnail_url: 'https://i.ytimg.com/vi/MHLTo88pZyo/hqdefault.jpg',
           species: 'perros',
           topic: 'higiene',
           summary: 'Guía veterinaria paso a paso sobre temperatura del agua, frecuencia de baño, secado y cepillado dental canino.',

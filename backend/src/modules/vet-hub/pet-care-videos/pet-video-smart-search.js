@@ -211,12 +211,23 @@ ${JSON.stringify(catalogSummary, null, 2)}`;
 
   async discoverFromYouTube(searchQuery, userQuery, aiContext) {
     try {
-      const ytResult = await youtubeApiClient.searchVideos(searchQuery, 3);
+      const hasPetContext = /(perro|gato|mascota|cachorro|veterinari|felin|canin|pet|dog|cat|vet)/i.test(String(searchQuery || ''));
+      const scopedQuery = hasPetContext ? searchQuery : `${searchQuery} mascota veterinario`;
+      const ytResult = await youtubeApiClient.searchVideos(scopedQuery, 5);
       if (!ytResult || !ytResult.videos || ytResult.videos.length === 0) {
         return null;
       }
 
-      const topVideo = ytResult.videos[0];
+      // Filtrar videos irrelevantes (canciones infantiles, caricaturas, música)
+      const offTopicRegex = /(super simple songs|cocomelon|cancion infantil|nursery rhyme|official music video|lyrics|trailer|gameplay)/i;
+      const relevantVideos = ytResult.videos.filter(
+        (v) => !offTopicRegex.test(`${v.title || ''} ${v.channel_title || ''}`)
+      );
+      if (relevantVideos.length === 0) {
+        return null;
+      }
+
+      const topVideo = relevantVideos[0];
       return {
         query: userQuery,
         search_mode: 'gemini_youtube_discovery',

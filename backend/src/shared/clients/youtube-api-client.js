@@ -79,16 +79,6 @@ class YouTubeApiClient {
         topic: 'primeros_auxilios'
       },
       {
-        youtube_id: 'tVlcKp3bWH8',
-        canonical_url: 'https://www.youtube.com/watch?v=tVlcKp3bWH8',
-        title: 'Cuidados diarios, juegos y bienestar para cachorros en casa',
-        channel_title: 'Bienestar Animal',
-        duration_seconds: 210,
-        thumbnail_url: 'https://i.ytimg.com/vi/tVlcKp3bWH8/hqdefault.jpg',
-        species: 'perros',
-        topic: 'bienestar'
-      },
-      {
         youtube_id: 'MHLTo88pZyo',
         canonical_url: 'https://www.youtube.com/watch?v=MHLTo88pZyo',
         title: 'Cómo bañar a tu perro en casa paso a paso sin causarle estrés',

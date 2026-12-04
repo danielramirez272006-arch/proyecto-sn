@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { PageWrapper } from '../components/PageWrapper';
 import { ModalDetalleLugar } from '../components/ModalDetalleLugar';
+import { BuscadorIARestaurantes } from '../components/BuscadorIARestaurantes';
 import { LUGARES_GOTOX } from '../data/lugaresGoToX';
 import { useResolvedPlacePhotos, useDatabasePlaces } from '../shared/services/place-photos-service';
 import { LugarFoto } from '../components/LugarFoto';
@@ -60,15 +61,18 @@ export function ExplorarPage() {
 
   const lugaresConFotos = useMemo(() => {
     const porNombre = new Map();
-    for (const dbItem of lugaresDb) {
-      if (dbItem?.nombre) {
-        porNombre.set(dbItem.nombre.trim().toLowerCase(), dbItem);
-      }
-    }
     for (const localItem of lugaresLocalesConFotos) {
       const key = localItem?.nombre?.trim().toLowerCase();
-      if (key && !porNombre.has(key)) {
+      if (key) {
         porNombre.set(key, localItem);
+      }
+    }
+    // Solo incorporar locales de Supabase verificados con foto real (evita volcar 680+ sin verificar)
+    for (const dbItem of lugaresDb) {
+      if (!dbItem?.nombre || !dbItem.verificado || !dbItem.imagen) continue;
+      const key = dbItem.nombre.trim().toLowerCase();
+      if (!porNombre.has(key)) {
+        porNombre.set(key, dbItem);
       }
     }
     return Array.from(porNombre.values());
@@ -221,6 +225,9 @@ export function ExplorarPage() {
           </button>
         </div>
       </div>
+
+      {/* BUSCADOR INTELIGENTE DE RESTAURANTES (IA + GOOGLE) */}
+      <BuscadorIARestaurantes />
 
       {/* MAPA COMPLEMENTARIO (OPCIONAL) */}
       {mostrarMapaComplementario && (

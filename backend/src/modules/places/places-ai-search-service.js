@@ -41,6 +41,29 @@ function extractGroundingSources(rawGeminiResponse) {
 }
 
 class PlacesAiSearchService {
+  constructor() {
+    this._cache = new Map();
+    this._cacheTtlMs = 10 * 60 * 1000;
+  }
+
+  _getCached(key) {
+    const entry = this._cache.get(key);
+    if (!entry) return null;
+    if (Date.now() - entry.ts > this._cacheTtlMs) {
+      this._cache.delete(key);
+      return null;
+    }
+    return { ...entry.value, cached: true };
+  }
+
+  _setCached(key, value) {
+    if (this._cache.size >= 100) {
+      const oldest = this._cache.keys().next().value;
+      if (oldest) this._cache.delete(oldest);
+    }
+    this._cache.set(key, { value, ts: Date.now() });
+  }
+
   /**
    * Busca y verifica restaurantes reales en Costa Rica usando Gemini + Google Search Grounding.
    * Si la API externa no está disponible, usa coincidencias verificadas del catálogo local.
@@ -63,6 +86,12 @@ class PlacesAiSearchService {
     const langCode = resolveLanguage(language);
     const langName = SUPPORTED_LANGUAGES[langCode];
     const safeLimit = Math.max(1, Math.min(8, Number(limit) || 5));
+    const cacheKey = `${langCode}|${Boolean(petFriendlyOnly)}|${safeLimit}|${cleanQuery.toLowerCase()}`;
+
+    if (process.env.NODE_ENV !== 'test') {
+      const hit = this._getCached(cacheKey);
+      if (hit) return hit;
+    }
 
     if (process.env.NODE_ENV !== 'test' && geminiClient.isConfigured() && geminiClient.checkQuota()) {
       try {
@@ -130,15 +159,18 @@ Cantidad máxima de lugares reales y abiertos a devolver: ${safeLimit}`;
             source: 'gemini_google_search',
           }));
 
-        return {
+        const responseObj = {
           provider: 'Google Gemini + Google Search Grounding',
           grounded: groundingSources.length > 0,
+          cached: false,
           query: cleanQuery,
           language: langCode,
           summary: String(parsed?.summary || `Encontré ${normalizedPlaces.length} opciones reales verificadas para "${cleanQuery}".`),
           places: normalizedPlaces,
           sources: groundingSources,
         };
+        if (normalizedPlaces.length > 0) this._setCached(cacheKey, responseObj);
+        return responseObj;
       } catch (err) {
         console.warn('[PlacesAiSearch] Grounding no disponible, intentando Gemini/DeepSeek directo:', err.message);
         // Nivel 2: DeepSeek Cloud (si está configurado) para responder con restaurantes reales conocidos de Costa Rica
@@ -165,15 +197,18 @@ Cantidad máxima de lugares reales y abiertos a devolver: ${safeLimit}`;
                 source: 'deepseek_cloud',
               }));
             if (dsPlaces.length > 0) {
-              return {
+              const dsResponse = {
                 provider: 'DeepSeek Cloud AI',
                 grounded: false,
+                cached: false,
                 query: cleanQuery,
                 language: langCode,
                 summary: String(dsParsed?.summary || `Encontré ${dsPlaces.length} opciones reales para "${cleanQuery}".`),
                 places: dsPlaces,
                 sources: [],
               };
+              this._setCached(cacheKey, dsResponse);
+              return dsResponse;
             }
           } catch (dsErr) {
             console.warn('[PlacesAiSearch] Fallo en DeepSeek, usando catálogo local:', dsErr.message);

@@ -89,12 +89,12 @@ class YouTubeApiClient {
         topic: 'bienestar'
       },
       {
-        youtube_id: 'c2eWkJ3bA78',
-        canonical_url: 'https://www.youtube.com/watch?v=c2eWkJ3bA78',
+        youtube_id: 'MHLTo88pZyo',
+        canonical_url: 'https://www.youtube.com/watch?v=MHLTo88pZyo',
         title: 'Cómo bañar a tu perro en casa paso a paso sin causarle estrés',
         channel_title: 'Veterinaria Integral Costa Rica',
         duration_seconds: 320,
-        thumbnail_url: 'https://i.ytimg.com/vi/c2eWkJ3bA78/hqdefault.jpg',
+        thumbnail_url: 'https://i.ytimg.com/vi/MHLTo88pZyo/hqdefault.jpg',
         species: 'perro',
         topic: 'higiene'
       },

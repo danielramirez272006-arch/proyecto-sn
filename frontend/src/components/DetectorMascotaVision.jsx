@@ -19,15 +19,21 @@ import {
   Scale,
   HeartPulse,
   Link2,
-  X
+  X,
+  ScanSearch
 } from 'lucide-react';
 import { Card } from './ui/Card';
 import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
-import { ArgosAvatar } from './avatares/ArgosAvatar';
 import { useTema } from '../context/TemaContext';
+import { useIdioma } from '../context/IdiomaContext';
 import { useSesion } from '../hooks/useSesion';
 import { fileToCompressedDataUrl, petVisionService } from '../shared/services/pet-vision-service';
+import {
+  SINTOMAS_RAPIDOS_I18N,
+  FOCUS_AREAS_I18N,
+  TEXTOS_VISION_I18N
+} from '../data/locales/mascotaExtra';
 
 const FOCUS_AREAS_DEFAULT = [
   { id: 'general', label: 'Inspección General y Perfil Físico' },
@@ -42,24 +48,20 @@ const FOCUS_AREAS_DEFAULT = [
   { id: 'golpe_calor_respiracion', label: 'Estrés Térmico, Jadeo Excesivo o Golpe de Calor' }
 ];
 
-const SINTOMAS_RAPIDOS = [
-  'Decaído o sin apetito',
-  'Cojera o molestia al caminar',
-  'Piel roja o picazón',
-  'Ojos llorosos o secreción',
-  'Jadeo excesivo'
-];
-
-function badgePorSeveridad(level) {
-  if (level === 'urgente') return { variant: 'danger', label: 'URGENTE · Atención Inmediata' };
-  if (level === 'moderado') return { variant: 'warning', label: 'MODERADO · Revisión 24-48h' };
-  return { variant: 'success', label: 'LEVE · Observación y Cuidados' };
+function badgePorSeveridad(level, tv = TEXTOS_VISION_I18N.es) {
+  if (level === 'urgente') return { variant: 'danger', label: tv.urgenteBadge };
+  if (level === 'moderado') return { variant: 'warning', label: tv.moderadoBadge };
+  return { variant: 'success', label: tv.leveBadge };
 }
 
 export function DetectorMascotaVision({ compact = false }) {
   const { esClaro, esMorado } = useTema();
+  const { idioma } = useIdioma();
   const { mascota } = useSesion();
   const fileInputRef = useRef(null);
+  const tv = TEXTOS_VISION_I18N[idioma] || TEXTOS_VISION_I18N.en;
+  const sintomasChips = SINTOMAS_RAPIDOS_I18N[idioma] || SINTOMAS_RAPIDOS_I18N.en;
+  const focusAreasI18n = FOCUS_AREAS_I18N[idioma] || FOCUS_AREAS_I18N.en;
 
   const [focusAreas, setFocusAreas] = useState(FOCUS_AREAS_DEFAULT);
   const [focusArea, setFocusArea] = useState('general');
@@ -73,9 +75,36 @@ export function DetectorMascotaVision({ compact = false }) {
   const [mostrarUrl, setMostrarUrl] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [resultado, setResultado] = useState(null);
+  const [ubicacionUsuario, setUbicacionUsuario] = useState(null); // { lat, lng }
+  const [estadoUbicacion, setEstadoUbicacion] = useState('gam'); // 'detectando' | 'activa' | 'gam'
 
   const [historial, setHistorial] = useState([]);
   const [cargandoHistorial, setCargandoHistorial] = useState(false);
+
+  const solicitarUbicacion = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setEstadoUbicacion('gam');
+      return;
+    }
+    setEstadoUbicacion('detectando');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUbicacionUsuario({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude
+        });
+        setEstadoUbicacion('activa');
+      },
+      () => {
+        setEstadoUbicacion('gam');
+      },
+      { enableHighAccuracy: false, timeout: 4500, maximumAge: 300000 }
+    );
+  }, []);
+
+  useEffect(() => {
+    solicitarUbicacion();
+  }, [solicitarUbicacion]);
 
   const cargarDatosIniciales = useCallback(async () => {
     try {
@@ -188,7 +217,8 @@ export function DetectorMascotaVision({ compact = false }) {
         photoUrl: imgs.length === 0 ? photoUrl.trim() : '',
         focusArea,
         symptoms: sintomas.trim(),
-        petContext
+        petContext,
+        ...(ubicacionUsuario ? { lat: ubicacionUsuario.lat, lng: ubicacionUsuario.lng } : {})
       };
 
       const res = previousAnalysisId
@@ -217,7 +247,7 @@ export function DetectorMascotaVision({ compact = false }) {
     }
   };
 
-  const sev = badgePorSeveridad(resultado?.visual_health_triage?.severity_level);
+  const sev = badgePorSeveridad(resultado?.visual_health_triage?.severity_level, tv);
   const perfil = resultado?.approximate_profile;
   const triage = resultado?.visual_health_triage;
   const plan = resultado?.veterinary_action_plan;
@@ -235,28 +265,28 @@ export function DetectorMascotaVision({ compact = false }) {
         {/* Cabecera */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-current/10">
           <div className="flex items-center gap-3.5">
-            <div className="w-13 h-13 rounded-2xl bg-gradient-to-br from-[#071927] to-[#132f45] border border-cyan-400/50 shadow-[0_0_20px_-4px_rgba(34,211,238,0.35)] flex items-center justify-center shrink-0 p-1.5">
-              <ArgosAvatar mood={analizando ? 'pensativo' : resultado ? 'emocionado' : 'curioso'} className="w-full h-full" size={44} conFondo={false} />
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#501228] to-[#89284B] border border-[#F27B91]/40 shadow-[0_8px_20px_-6px_rgba(242,123,145,0.45)] flex items-center justify-center shrink-0 text-[#F27B91]">
+              <ScanSearch className="w-6 h-6" />
             </div>
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-serif font-bold text-lg sm:text-xl tracking-tight">
-                  Detector de Mascotas &amp; Pre-Triaje Visual IA
+                  {tv.titulo}
                 </h3>
                 <Badge variant="info">Gemini Vision</Badge>
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-300 border border-emerald-500/25">
-                  Solo animales reales
+                  {tv.soloReales}
                 </span>
               </div>
               <p className="text-xs opacity-75 leading-relaxed">
-                Sube de 1 a 3 fotos reales de tu perro, gato u otra mascota para estimar raza, peso aproximado, estado visual y clínicas GAM cercanas.
+                {tv.subtitulo}
               </p>
             </div>
           </div>
 
           {(mascota?.foto || mascota?.photoUrl) && (
             <Button type="button" size="sm" variant="secondary" icon={Dog} onClick={usarFotoPerfilMascota}>
-              Usar foto de {mascota?.nombre || 'mi mascota'}
+              {tv.usarFoto} {mascota?.nombre || tv.miMascota}
             </Button>
           )}
         </div>
@@ -268,7 +298,7 @@ export function DetectorMascotaVision({ compact = false }) {
             <div className="lg:col-span-5 space-y-3">
               <div className="flex items-center justify-between">
                 <label className="block text-xs font-bold uppercase tracking-wider opacity-80">
-                  1. Fotografías ({imagenes.length}/3)
+                  {tv.paso1} ({imagenes.length}/3)
                 </label>
                 {imagenes.length === 0 && (
                   <button
@@ -277,7 +307,7 @@ export function DetectorMascotaVision({ compact = false }) {
                     className="inline-flex items-center gap-1 text-[11px] font-semibold opacity-75 hover:opacity-100 text-[#501228] dark:text-[#F27B91] cursor-pointer"
                   >
                     <Link2 className="w-3 h-3" />
-                    <span>{mostrarUrl ? 'Ocultar URL' : 'Usar enlace URL'}</span>
+                    <span>{mostrarUrl ? tv.ocultarUrl : tv.usarUrl}</span>
                   </button>
                 )}
               </div>
@@ -295,7 +325,7 @@ export function DetectorMascotaVision({ compact = false }) {
                     ? 'border-[#F27B91] bg-[#501228]/15 scale-[1.01]'
                     : esClaro
                       ? 'border-slate-300 hover:border-[#501228] bg-gradient-to-b from-slate-50 to-white'
-                      : 'border-white/20 hover:border-cyan-400/60 bg-gradient-to-b from-white/[0.04] to-transparent'
+                      : 'border-white/20 hover:border-[#F27B91]/60 bg-gradient-to-b from-white/[0.04] to-transparent'
                 }`}
               >
                 <input
@@ -312,13 +342,13 @@ export function DetectorMascotaVision({ compact = false }) {
                 <div className="space-y-0.5">
                   <p className="text-xs sm:text-sm font-semibold">
                     {arrastrando
-                      ? 'Suelta tus fotos aquí'
+                      ? tv.soltar
                       : imagenes.length > 0
-                        ? `Agregar otra foto (${imagenes.length}/3)`
-                        : 'Arrastra o haz clic para subir fotos'}
+                        ? `${tv.agregarOtra} (${imagenes.length}/3)`
+                        : tv.arrastra}
                   </p>
                   <p className="text-[11px] opacity-65">
-                    Limpiamos metadatos EXIF/GPS automáticamente (Ley N.º 8968)
+                    {tv.exif}
                   </p>
                 </div>
               </div>
@@ -372,7 +402,7 @@ export function DetectorMascotaVision({ compact = false }) {
               <div className="space-y-3.5">
                 <div>
                   <label htmlFor="vision-focus-area" className="block text-xs font-bold uppercase tracking-wider opacity-80 mb-1.5">
-                    2. Área a evaluar
+                    {tv.paso2}
                   </label>
                   <select
                     id="vision-focus-area"
@@ -382,7 +412,7 @@ export function DetectorMascotaVision({ compact = false }) {
                   >
                     {focusAreas.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.label}
+                        {focusAreasI18n[a.id] || a.label}
                       </option>
                     ))}
                   </select>
@@ -390,18 +420,18 @@ export function DetectorMascotaVision({ compact = false }) {
 
                 <div className="space-y-2">
                   <label htmlFor="vision-symptoms" className="block text-xs font-bold uppercase tracking-wider opacity-80">
-                    3. Síntomas u observaciones (opcional)
+                    {tv.paso3}
                   </label>
                   <textarea
                     id="vision-symptoms"
                     rows={3}
                     value={sintomas}
                     onChange={(e) => setSintomas(e.target.value)}
-                    placeholder="Ej.: Se lame mucho la pata delantera derecha después de caminar al mediodía, o tiene enrojecimiento en la oreja..."
+                    placeholder={tv.phSintomas}
                     className={`w-full px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm focus:ring-2 focus:ring-[#F27B91]/40 focus:border-[#F27B91]/60 outline-none transition-all ${superficieInput}`}
                   />
                   <div className="flex flex-wrap gap-1.5">
-                    {SINTOMAS_RAPIDOS.map((chip) => (
+                    {sintomasChips.map((chip) => (
                       <button
                         key={chip}
                         type="button"
@@ -417,8 +447,8 @@ export function DetectorMascotaVision({ compact = false }) {
                 {historial.length > 0 && (
                   <div>
                     <label htmlFor="vision-followup" className="block text-[11px] font-semibold opacity-80 mb-1.5 flex items-center gap-1.5">
-                      <GitCompare className="w-3.5 h-3.5 text-cyan-500" />
-                      <span>Comparar evolución contra un análisis previo (opcional)</span>
+                      <GitCompare className="w-3.5 h-3.5 text-[#F27B91]" />
+                      <span>{tv.comparar}</span>
                     </label>
                     <select
                       id="vision-followup"
@@ -426,7 +456,7 @@ export function DetectorMascotaVision({ compact = false }) {
                       onChange={(e) => setPreviousAnalysisId(e.target.value)}
                       className={`w-full px-3.5 py-2 rounded-xl border text-xs focus:ring-2 focus:ring-[#F27B91]/40 focus:border-[#F27B91]/60 outline-none transition-all ${superficieInput}`}
                     >
-                      <option value="">Nuevo análisis independiente</option>
+                      <option value="">{tv.nuevoIndep}</option>
                       {historial.map((h) => {
                         let inp = {};
                         try {
@@ -445,12 +475,29 @@ export function DetectorMascotaVision({ compact = false }) {
               </div>
 
               <div className="pt-2 border-t border-current/10 flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[11px] opacity-70 flex items-center gap-1.5">
-                  <ShieldAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                  <span>Orientación aproximada por IA; no reemplaza consulta veterinaria.</span>
-                </span>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] opacity-80">
+                  <span className="flex items-center gap-1.5">
+                    <ShieldAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    <span>{tv.aviso}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={solicitarUbicacion}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-current/15 bg-current/[0.04] hover:border-[#F27B91]/50 transition-colors cursor-pointer"
+                    title="Detectar tu ubicación GPS para priorizar veterinarias de emergencia cercanas"
+                  >
+                    <MapPin className={`w-3 h-3 ${estadoUbicacion === 'activa' ? 'text-emerald-400' : 'text-[#F27B91]'}`} />
+                    <span>
+                      {estadoUbicacion === 'activa'
+                        ? tv.gpsActivo
+                        : estadoUbicacion === 'detectando'
+                          ? tv.gpsDetectando
+                          : tv.gpsActivar}
+                    </span>
+                  </button>
+                </div>
                 <Button type="submit" variant="primary" icon={Sparkles} disabled={analizando}>
-                  {analizando ? 'Analizando con Gemini Vision...' : previousAnalysisId ? 'Comparar evolución' : 'Analizar mascota'}
+                  {analizando ? tv.analizando : previousAnalysisId ? tv.compararBtn : tv.analizarBtn}
                 </Button>
               </div>
             </div>
@@ -514,7 +561,7 @@ export function DetectorMascotaVision({ compact = false }) {
             {/* Veredicto Directo: ¿Ocupa ir a Emergencias o se puede tratar en casa / consulta? */}
             {triage && (
               <div
-                className={`p-4 rounded-2xl border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                className={`p-4 rounded-2xl border-2 space-y-3 ${
                   triage.immediate_emergency || triage.severity_level === 'urgente'
                     ? 'bg-rose-500/15 border-rose-500/60 text-rose-800 dark:text-rose-200'
                     : triage.severity_level === 'moderado'
@@ -522,34 +569,88 @@ export function DetectorMascotaVision({ compact = false }) {
                       : 'bg-emerald-500/12 border-emerald-500/45 text-emerald-900 dark:text-emerald-200'
                 }`}
               >
-                <div className="flex items-start gap-3">
-                  {triage.immediate_emergency || triage.severity_level === 'urgente' ? (
-                    <AlertTriangle className="w-6 h-6 text-rose-500 shrink-0 mt-0.5" />
-                  ) : triage.severity_level === 'moderado' ? (
-                    <Stethoscope className="w-6 h-6 text-amber-500 shrink-0 mt-0.5" />
-                  ) : (
-                    <CheckCircle2 className="w-6 h-6 text-emerald-500 shrink-0 mt-0.5" />
-                  )}
-                  <div className="space-y-0.5">
-                    <p className="font-bold text-sm sm:text-base">
-                      {triage.immediate_emergency || triage.severity_level === 'urgente'
-                        ? '🚨 REQUIERE EMERGENCIAS VETERINARIAS DE INMEDIATO'
-                        : triage.severity_level === 'moderado'
-                          ? '🩺 No es emergencia crítica, pero requiere consulta veterinaria (24–48 h)'
-                          : '✅ Estado estable: se puede observar y cuidar en casa'}
-                    </p>
-                    <p className="text-xs opacity-90">
-                      {triage.vet_escalation_message ||
-                        (triage.requires_vet_visit
-                          ? 'Acude con un médico veterinario siguiendo las clínicas recomendadas abajo.'
-                          : 'Sin signos visuales graves detectados; aplica los primeros cuidados y vigila cambios.')}
-                    </p>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    {triage.immediate_emergency || triage.severity_level === 'urgente' ? (
+                      <AlertTriangle className="w-6 h-6 text-rose-500 shrink-0 mt-0.5" />
+                    ) : triage.severity_level === 'moderado' ? (
+                      <Stethoscope className="w-6 h-6 text-amber-500 shrink-0 mt-0.5" />
+                    ) : (
+                      <CheckCircle2 className="w-6 h-6 text-emerald-500 shrink-0 mt-0.5" />
+                    )}
+                    <div className="space-y-0.5">
+                      <p className="font-bold text-sm sm:text-base">
+                        {triage.immediate_emergency || triage.severity_level === 'urgente'
+                          ? '🚨 REQUIERE EMERGENCIAS VETERINARIAS DE INMEDIATO'
+                          : triage.severity_level === 'moderado'
+                            ? '🩺 No es emergencia crítica, pero requiere consulta veterinaria (24–48 h)'
+                            : '✅ Estado estable: se puede observar y cuidar en casa'}
+                      </p>
+                      <p className="text-xs opacity-90">
+                        {triage.vet_escalation_message ||
+                          (triage.requires_vet_visit
+                            ? 'Acude con un médico veterinario siguiendo las clínicas recomendadas abajo.'
+                            : 'Sin signos visuales graves detectados; aplica los primeros cuidados y vigila cambios.')}
+                      </p>
+                    </div>
                   </div>
+                  {plan?.urgency_timeline && (
+                    <span className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-black/15 dark:bg-white/10 shrink-0 self-start sm:self-center">
+                      {plan.urgency_timeline}
+                    </span>
+                  )}
                 </div>
-                {plan?.urgency_timeline && (
-                  <span className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-black/15 dark:bg-white/10 shrink-0 self-start sm:self-center">
-                    {plan.urgency_timeline}
-                  </span>
+
+                {(triage.immediate_emergency || triage.severity_level === 'urgente') && clinicas[0] && (
+                  <div className="p-3.5 rounded-xl bg-rose-950/20 dark:bg-black/35 border border-rose-500/45 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold uppercase tracking-wider text-[10px] px-2 py-0.5 rounded-md bg-rose-600 text-white">
+                          Veterinaria de emergencia más cercana
+                        </span>
+                        {clinicas[0].distance_km != null && (
+                          <span className="font-semibold opacity-90">
+                            A {clinicas[0].distance_km} km
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-bold text-sm">{clinicas[0].name}</p>
+                      <p className="flex items-start gap-1.5 opacity-95">
+                        <MapPin className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                        <span>
+                          <strong>Dirección:</strong> {clinicas[0].address} ({clinicas[0].zone})
+                        </span>
+                      </p>
+                      <p className="flex items-center gap-1.5 opacity-95">
+                        <PhoneCall className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                        <span>
+                          <strong>Contacto:</strong> {clinicas[0].phone}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {clinicas[0].phone && (
+                        <a
+                          href={clinicas[0].call_link || `tel:${clinicas[0].phone}`}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-sm transition-colors"
+                        >
+                          <PhoneCall className="w-3.5 h-3.5" />
+                          <span>Llamar {clinicas[0].phone}</span>
+                        </a>
+                      )}
+                      {(clinicas[0].navigation_links?.google_maps || clinicas[0].navigation_links?.waze) && (
+                        <a
+                          href={clinicas[0].navigation_links?.google_maps || clinicas[0].navigation_links?.waze}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-current/25 font-semibold hover:bg-white/10 transition-colors"
+                        >
+                          <Navigation className="w-3.5 h-3.5" />
+                          <span>Ir ahora</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
                 )}
               </div>
             )}
@@ -690,7 +791,10 @@ export function DetectorMascotaVision({ compact = false }) {
                           <p className="font-bold text-sm">{cl.name}</p>
                           <p className="opacity-70 flex items-center gap-1 mt-0.5">
                             <MapPin className="w-3 h-3 shrink-0 text-[#F27B91]" />
-                            <span>{cl.zone} · {cl.address}</span>
+                            <span>
+                              {cl.zone} · {cl.address}
+                              {cl.distance_km != null ? ` (${cl.distance_km} km)` : ''}
+                            </span>
                           </p>
                         </div>
                         {cl.is_24h_verified && <Badge variant="danger">24 Horas</Badge>}
@@ -699,16 +803,16 @@ export function DetectorMascotaVision({ compact = false }) {
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         {cl.phone && (
                           <a
-                            href={`tel:${cl.phone}`}
+                            href={cl.call_link || `tel:${cl.phone}`}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#501228] text-white font-semibold"
                           >
                             <PhoneCall className="w-3 h-3" />
                             <span>{cl.phone}</span>
                           </a>
                         )}
-                        {cl.navigation?.google_maps_url && (
+                        {(cl.navigation_links?.google_maps || cl.navigation_links?.waze || cl.navigation?.google_maps_url) && (
                           <a
-                            href={cl.navigation.google_maps_url}
+                            href={cl.navigation_links?.google_maps || cl.navigation_links?.waze || cl.navigation?.google_maps_url}
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-current/20 font-semibold hover:bg-current/5"
@@ -737,8 +841,8 @@ export function DetectorMascotaVision({ compact = false }) {
       <Card className="p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h4 className="font-serif font-bold text-sm sm:text-base flex items-center gap-2">
-            <History className="w-4 h-4 text-cyan-500" />
-            <span>Historial Reciente de Pre-Triaje Visual</span>
+            <History className="w-4 h-4 text-[#F27B91]" />
+            <span>{tv.historialTitulo}</span>
           </h4>
           <Button
             type="button"
@@ -748,13 +852,13 @@ export function DetectorMascotaVision({ compact = false }) {
             disabled={cargandoHistorial}
             onClick={cargarDatosIniciales}
           >
-            {cargandoHistorial ? 'Cargando...' : 'Actualizar'}
+            {cargandoHistorial ? tv.cargando : tv.actualizar}
           </Button>
         </div>
 
         {historial.length === 0 ? (
           <p className="text-xs opacity-70">
-            Aún no hay análisis recientes registrados en esta sesión.
+            {tv.sinHistorial}
           </p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -792,7 +896,7 @@ export function DetectorMascotaVision({ compact = false }) {
                       variant="secondary"
                       onClick={() => cargarReporteDesdeHistorial(aId)}
                     >
-                      Ver
+                      {tv.ver}
                     </Button>
                     <Button
                       type="button"
@@ -803,7 +907,7 @@ export function DetectorMascotaVision({ compact = false }) {
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
                     >
-                      Seguir
+                      {tv.seguir}
                     </Button>
                   </div>
                 </div>

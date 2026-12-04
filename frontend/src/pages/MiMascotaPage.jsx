@@ -3,6 +3,7 @@ import { PageWrapper } from '../components/PageWrapper';
 import { CarnetDigital } from '../components/CarnetDigital';
 import { RuletaVideos } from '../components/RuletaVideos';
 import { SelectorFotoMascota } from '../components/SelectorFotoMascota';
+import { DetectorMascotaVision } from '../components/DetectorMascotaVision';
 import { useSesion } from '../hooks/useSesion';
 import { useTema } from '../context/TemaContext';
 import { useIdioma } from '../context/IdiomaContext';
@@ -19,7 +20,9 @@ import {
   descargarEventoIcs
 } from '../servicios/almacenamientoCliente';
 import {
+  ESPECIES_MASCOTAS,
   PERFILES_RAZAS_CANINAS,
+  obtenerPerfilesPorEspecie,
   buscarPerfilRaza
 } from '../servicios/razasPerrosApi';
 import {
@@ -89,12 +92,19 @@ export function MiMascotaPage() {
   const [mensajeGuardado, setMensajeGuardado] = useState('');
   const [errorGuardado, setErrorGuardado] = useState('');
   const [lugarSeleccionado, setLugarSeleccionado] = useState(null);
+  const [especieApartado, setEspecieApartado] = useState(() => {
+    const e = String(mascota?.especie || '').toLowerCase();
+    if (e.includes('felin') || e.includes('gato')) return 'Felino';
+    if (e && !e.includes('canin') && !e.includes('perro')) return 'Exótico';
+    return 'Canino';
+  });
+  const perfilesApartado = obtenerPerfilesPorEspecie(especieApartado);
   const [razaApartadoId, setRazaApartadoId] = useState(() => {
     const p = buscarPerfilRaza(mascota?.raza);
     return p?.id || PERFILES_RAZAS_CANINAS[0].id;
   });
   const razaApartadoActiva =
-    PERFILES_RAZAS_CANINAS.find((r) => r.id === razaApartadoId) || PERFILES_RAZAS_CANINAS[0];
+    perfilesApartado.find((r) => r.id === razaApartadoId) || perfilesApartado[0];
 
   // Estados para Red SOS Comunitaria GAM y Recordatorios Médicos / Vacunas
   const [alertasSos, setAlertasSos] = useState(obtenerAlertasSos);
@@ -111,7 +121,8 @@ export function MiMascotaPage() {
 
   const [formMascota, setFormMascota] = useState({
     nombre: tieneMascotaRegistrada ? mascota.nombre : '',
-    raza: mascota?.raza && mascota.raza !== 'Sin especificar' ? mascota.raza : '',
+    especie: mascota?.especie || 'Canino',
+    raza: mascota?.raza && mascota?.raza !== 'Sin especificar' ? mascota.raza : '',
     pesoKg: mascota?.pesoKg > 0 ? String(mascota.pesoKg) : '15',
     edadAnos: mascota?.edadAnos > 0 ? String(mascota.edadAnos) : '2',
     microchipId: mascota?.microchipId && mascota.microchipId !== 'En trámite' ? mascota.microchipId : '',
@@ -171,7 +182,7 @@ export function MiMascotaPage() {
         has_pet: true,
         pet: {
           nombre: formMascota.nombre.trim(),
-          especie: 'Canino',
+          especie: formMascota.especie || 'Canino',
           raza: formMascota.raza.trim() || t('carnet.mestizo'),
           pesoKg: formMascota.pesoKg ? Number(formMascota.pesoKg) : 15,
           edadAnos: formMascota.edadAnos ? Number(formMascota.edadAnos) : 2,
@@ -377,10 +388,12 @@ export function MiMascotaPage() {
                   valor={formMascota.foto}
                   onChange={(foto) => setFormMascota((prev) => ({ ...prev, foto }))}
                   nombreMascota={formMascota.nombre || t('accesoExt.tuPerroDefault')}
+                  especieActual={formMascota.especie}
                   razaActual={formMascota.raza}
-                  onSeleccionarPerfilRaza={({ raza, pesoKg, colorManto, foto }) => {
+                  onSeleccionarPerfilRaza={({ especie, raza, pesoKg, colorManto, foto }) => {
                     setFormMascota((prev) => ({
                       ...prev,
+                      especie: especie || prev.especie,
                       raza: raza || prev.raza,
                       pesoKg: pesoKg ? String(pesoKg) : prev.pesoKg,
                       colorManto: colorManto || prev.colorManto,
@@ -390,6 +403,22 @@ export function MiMascotaPage() {
                 />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div>
+                    <label className="opacity-70 block mb-1 font-medium">Especie</label>
+                    <select
+                      value={formMascota.especie}
+                      onChange={(e) => setFormMascota({ ...formMascota, especie: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-current/15 bg-transparent outline-none"
+                    >
+                      <option value="Canino">Perro (Canino)</option>
+                      <option value="Felino">Gato (Felino)</option>
+                      <option value="Conejo">Conejo</option>
+                      <option value="Ave / Búho">Búho / Ave</option>
+                      <option value="Roedor / Hámster">Hámster / Roedor</option>
+                      <option value="Reptil / Tortuga">Tortuga / Reptil</option>
+                      <option value="Otro">Otra mascota</option>
+                    </select>
+                  </div>
                   <div>
                     <label className="opacity-70 block mb-1 font-medium">{t('mascotaPage.lblNombre')}</label>
                     <input
@@ -584,23 +613,55 @@ export function MiMascotaPage() {
               </div>
             </div>
 
-            {/* Píldoras de selección rápida de raza */}
-            <div className="flex flex-wrap gap-2">
-              {PERFILES_RAZAS_CANINAS.map((perfil) => {
+            {/* Selector de Especie: Perro, Gato o Conejo/Búho/Otros */}
+            <div className="flex flex-wrap gap-2 pb-1">
+              {ESPECIES_MASCOTAS.map((esp) => {
+                const activa = especieApartado === esp.id;
+                return (
+                  <button
+                    key={esp.id}
+                    type="button"
+                    onClick={() => {
+                      setEspecieApartado(esp.id);
+                      const lista = obtenerPerfilesPorEspecie(esp.id);
+                      if (lista[0]) setRazaApartadoId(lista[0].id);
+                    }}
+                    className={`px-4 py-2 rounded-2xl text-xs font-bold border transition-all cursor-pointer ${
+                      activa
+                        ? 'bg-[#501228] text-white border-[#F27B91]/50 shadow-sm'
+                        : 'bg-current/5 border-current/10 opacity-80 hover:opacity-100'
+                    }`}
+                  >
+                    {esp.icono} {esp.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Tarjetas visuales con foto de cada raza / animal de la especie elegida */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+              {perfilesApartado.map((perfil) => {
                 const activa = razaApartadoActiva.id === perfil.id;
                 return (
                   <button
                     key={perfil.id}
                     type="button"
                     onClick={() => setRazaApartadoId(perfil.id)}
-                    className={`px-3.5 py-2 rounded-2xl text-xs font-semibold border transition-all flex items-center gap-2 ${
+                    className={`p-2 rounded-2xl text-left border transition-all flex items-center gap-2.5 cursor-pointer ${
                       activa
                         ? 'bg-[#501228] text-white border-[#F27B91]/50 shadow-sm'
-                        : 'bg-current/5 border-current/10 opacity-75 hover:opacity-100 hover:border-[#F27B91]/35'
+                        : 'bg-current/5 border-current/10 opacity-85 hover:opacity-100 hover:border-[#F27B91]/35'
                     }`}
                   >
-                    <Dog className={`w-3.5 h-3.5 ${activa ? 'text-[#F27B91]' : 'opacity-70'}`} />
-                    <span>{perfil.nombre}</span>
+                    <img
+                      src={perfil.fotos?.[0] || '/imagenes/copiloto-bruno.jpg'}
+                      alt={perfil.nombre}
+                      className="w-10 h-10 rounded-xl object-cover shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold block truncate">{perfil.nombre}</span>
+                      <span className="text-[10px] opacity-75 block truncate">{perfil.rangoPeso}</span>
+                    </div>
                   </button>
                 );
               })}
@@ -625,6 +686,7 @@ export function MiMascotaPage() {
                             setFormMascota((prev) => ({
                               ...prev,
                               nombre: prev.nombre || mascotaVista.nombre || 'Max',
+                              especie: razaApartadoActiva.especie || prev.especie || 'Canino',
                               raza: razaApartadoActiva.nombre,
                               pesoKg: String(razaApartadoActiva.pesoPromedioKg),
                               colorManto: razaApartadoActiva.colorMantoSugerido,
@@ -1123,6 +1185,11 @@ export function MiMascotaPage() {
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* Detector de Mascotas & Pre-Triaje Visual IA */}
+          <div className="pt-4 border-t border-current/10">
+            <DetectorMascotaVision compact />
           </div>
 
           {/* Videos Educativos Aprobados */}

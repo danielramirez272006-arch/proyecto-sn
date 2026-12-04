@@ -3,7 +3,8 @@ import { Camera, Upload, Trash2, Dog, Link2, Sparkles, Check } from 'lucide-reac
 import { useTema } from '../context/TemaContext';
 import { useIdioma } from '../context/IdiomaContext';
 import {
-  PERFILES_RAZAS_CANINAS,
+  ESPECIES_MASCOTAS,
+  obtenerPerfilesPorEspecie,
   buscarPerfilRaza
 } from '../servicios/razasPerrosApi';
 
@@ -46,6 +47,7 @@ export function SelectorFotoMascota({
   valor,
   onChange,
   nombreMascota,
+  especieActual = 'Canino',
   razaActual = '',
   onSeleccionarPerfilRaza
 }) {
@@ -55,24 +57,35 @@ export function SelectorFotoMascota({
   const inputRef = useRef(null);
   const [mostrarUrl, setMostrarUrl] = useState(false);
   const [mostrarCatalogoRazas, setMostrarCatalogoRazas] = useState(false);
+  const [especieCatalogo, setEspecieCatalogo] = useState(() => {
+    const p = buscarPerfilRaza(razaActual);
+    if (p?.especie) {
+      return p.especie === 'Felino' ? 'Felino' : p.especie === 'Canino' ? 'Canino' : 'Exótico';
+    }
+    const e = String(especieActual || '').toLowerCase();
+    if (e.includes('felin') || e.includes('gato')) return 'Felino';
+    if (e && !e.includes('canin') && !e.includes('perro')) return 'Exótico';
+    return 'Canino';
+  });
+  const perfilesEspecie = obtenerPerfilesPorEspecie(especieCatalogo);
   const [razaSeleccionadaId, setRazaSeleccionadaId] = useState(() => {
     const p = buscarPerfilRaza(razaActual);
-    return p?.id || PERFILES_RAZAS_CANINAS[0].id;
+    return p?.id || perfilesEspecie[0].id;
   });
   const [urlTemporal, setUrlTemporal] = useState('');
   const [procesando, setProcesando] = useState(false);
   const [errorFoto, setErrorFoto] = useState('');
 
   const perfilRazaActivo =
-    PERFILES_RAZAS_CANINAS.find((r) => r.id === razaSeleccionadaId) ||
-    buscarPerfilRaza(razaActual) ||
-    PERFILES_RAZAS_CANINAS[0];
+    perfilesEspecie.find((r) => r.id === razaSeleccionadaId) ||
+    perfilesEspecie[0];
 
   const handleElegirFotoDeRaza = (fotoUrl, perfil = perfilRazaActivo) => {
     setErrorFoto('');
     onChange && onChange(fotoUrl);
     if (onSeleccionarPerfilRaza && perfil) {
       onSeleccionarPerfilRaza({
+        especie: perfil.especie || (especieCatalogo === 'Felino' ? 'Felino' : especieCatalogo === 'Canino' ? 'Canino' : 'Otro'),
         raza: perfil.nombre,
         pesoKg: perfil.pesoPromedioKg,
         colorManto: perfil.colorMantoSugerido,
@@ -210,32 +223,77 @@ export function SelectorFotoMascota({
         </div>
       </div>
 
-      {/* Apartado de Fotos por Raza: al elegir la raza muestra directamente sus fotos para escoger */}
+      {/* Apartado Multi-Especie: Perro, Gato o Conejo/Búho/Otras Mascotas con fotos por raza */}
       {mostrarCatalogoRazas && (
         <div className="p-3.5 rounded-xl border border-[#F27B91]/30 bg-current/5 space-y-3 animate-in fade-in duration-150">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          {/* Píldoras de Especie */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] font-bold flex items-center gap-1.5 text-[#F27B91]">
               <Dog className="w-3.5 h-3.5" />
-              <span>{t('selectorFoto.elegirRaza')}</span>
+              <span>Elige especie y raza con imagen:</span>
             </span>
-            <select
-              value={razaSeleccionadaId}
-              onChange={(e) => {
-                const nuevoId = e.target.value;
-                setRazaSeleccionadaId(nuevoId);
-                const p = PERFILES_RAZAS_CANINAS.find((r) => r.id === nuevoId);
-                if (p && p.fotos?.[0]) {
-                  handleElegirFotoDeRaza(p.fotos[0], p);
-                }
-              }}
-              className="px-3 py-1.5 rounded-xl text-xs border border-current/20 bg-transparent outline-none font-semibold"
-            >
-              {PERFILES_RAZAS_CANINAS.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.nombre} ({r.rangoPeso})
-                </option>
-              ))}
-            </select>
+            <div className="flex flex-wrap gap-1.5">
+              {ESPECIES_MASCOTAS.map((esp) => {
+                const activa = especieCatalogo === esp.id;
+                return (
+                  <button
+                    key={esp.id}
+                    type="button"
+                    onClick={() => {
+                      setEspecieCatalogo(esp.id);
+                      const lista = obtenerPerfilesPorEspecie(esp.id);
+                      if (lista[0]) {
+                        setRazaSeleccionadaId(lista[0].id);
+                        if (lista[0].fotos?.[0]) {
+                          handleElegirFotoDeRaza(lista[0].fotos[0], lista[0]);
+                        }
+                      }
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      activa
+                        ? 'bg-[#501228] text-white'
+                        : 'bg-current/10 opacity-80 hover:opacity-100'
+                    }`}
+                  >
+                    {esp.icono} {esp.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Cuadrícula visual de razas/animales con su foto */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-48 overflow-y-auto pr-1 gotox-scrollbar">
+            {perfilesEspecie.map((r) => {
+              const esRazaActiva = perfilRazaActivo?.id === r.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => {
+                    setRazaSeleccionadaId(r.id);
+                    if (r.fotos?.[0]) {
+                      handleElegirFotoDeRaza(r.fotos[0], r);
+                    }
+                  }}
+                  className={`flex items-center gap-2 p-1.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    esRazaActiva
+                      ? 'border-[#F27B91] bg-[#501228]/15 font-bold'
+                      : 'border-current/15 hover:border-[#F27B91]/45'
+                  }`}
+                >
+                  <img
+                    src={r.fotos?.[0] || '/imagenes/copiloto-bruno.jpg'}
+                    alt={r.nombre}
+                    className="w-9 h-9 rounded-lg object-cover shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <span className="text-[11px] block truncate">{r.nombre}</span>
+                    <span className="text-[9px] opacity-65 block truncate">{r.rangoPeso}</span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
 
           {/* Galería de fotos de la raza seleccionada (sin botón de recargar) */}

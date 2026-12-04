@@ -1330,6 +1330,8 @@ export function RuletaVideos() {
               className="gxw-chat__input"
               value={consultaGemini}
               onChange={(e) => setConsultaGemini(e.target.value)}
+              onKeyDown={(e) => e.stopPropagation()}
+              autoComplete="off"
               placeholder={t('videos.placeholder')}
               aria-label={t('videos.ariaInput')}
             />

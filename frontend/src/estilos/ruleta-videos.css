@@ -403,6 +403,9 @@
 }
 
 .gxw-chat__input {
+  position: relative;
+  z-index: 30;
+  pointer-events: auto;
   flex: 1;
   min-width: 0;
   padding: 10px 14px;

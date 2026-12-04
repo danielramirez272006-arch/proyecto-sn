@@ -60,6 +60,8 @@ export function ExplorarPage() {
   const cargandoFotos = cargandoDb || cargandoFotosLocales;
 
   const lugaresConFotos = useMemo(() => {
+    // Catálogo estático anterior desactivado: los lugares se descubren vía Buscador IA
+    return [];
     const porNombre = new Map();
     for (const localItem of lugaresLocalesConFotos) {
       const key = localItem?.nombre?.trim().toLowerCase();

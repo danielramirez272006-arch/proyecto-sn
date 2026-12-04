@@ -165,26 +165,18 @@ export function LugarFoto({
         style={{ color: colorTextoInline }}
         className={`relative w-full h-full flex flex-col items-center justify-center gap-2 p-5 text-center overflow-hidden bg-gradient-to-br ${estiloEditorial.gradiente} border-b border-white/10`}
       >
-        {/* Mapa real de la cuadra exacta del local (OpenStreetMap, 100% gratis sin API key) */}
-        <img
-          src={mapTileUrl}
-          alt=""
+        {/* Fondo editorial limpio sin marcas de agua externas */}
+        <div
           aria-hidden="true"
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          className={`absolute inset-0 w-full h-full object-cover scale-110 pointer-events-none select-none ${
-            esClaro
-              ? 'opacity-70'
-              : 'opacity-65 invert hue-rotate-180 brightness-95 contrast-110'
-          }`}
+          className="absolute -right-8 -top-8 w-32 h-32 rounded-full bg-[#F27B91]/15 blur-xl pointer-events-none"
         />
         <div
           aria-hidden="true"
-          className={`absolute inset-0 pointer-events-none ${
-            esClaro
-              ? 'bg-gradient-to-t from-white/85 via-white/30 to-white/20'
-              : 'bg-gradient-to-t from-[#090D14]/80 via-[#090D14]/30 to-[#090D14]/20'
-          }`}
+          className="absolute -left-8 -bottom-8 w-28 h-28 rounded-full bg-[#501228]/25 blur-lg pointer-events-none"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-3 rounded-2xl border border-current/10 pointer-events-none"
         />
 
         <div className={`relative w-11 h-11 rounded-2xl border flex items-center justify-center ${fondoBadgeIcono}`}>

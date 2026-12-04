@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { TelemetriaHero } from '../components/TelemetriaHero';
-import { RadarTerrazas } from '../components/RadarTerrazas';
+import { BuscadorIARestaurantes } from '../components/BuscadorIARestaurantes';
 import { CopilotoBruno } from '../components/CopilotoBruno';
 import { RuletaVideos } from '../components/RuletaVideos';
 import { PageWrapper } from '../components/PageWrapper';
@@ -599,9 +599,11 @@ export function Home() {
       </section>
 
       {/* ============================================================
-          SECCIÓN 5. RADAR DE TERRAZAS Y COPILOTO ARGOS
+          SECCIÓN 5. BUSCADOR IA DE RESTAURANTES Y COPILOTO ARGOS
           ============================================================ */}
-      <RadarTerrazas />
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-8">
+        <BuscadorIARestaurantes />
+      </div>
       <CopilotoBruno />
 
       {/* ============================================================

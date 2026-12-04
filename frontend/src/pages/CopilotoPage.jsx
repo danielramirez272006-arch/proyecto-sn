@@ -29,9 +29,11 @@ import {
   VolumeX,
   Square,
   Eye,
-  X
+  X,
+  Camera
 } from 'lucide-react';
 import { ArgosAvatar } from '../components/avatares/ArgosAvatar';
+import { DetectorMascotaVision } from '../components/DetectorMascotaVision';
 import { useTelemetria } from '../hooks/useTelemetria';
 import { useSesion } from '../hooks/useSesion';
 import { useIdioma } from '../context/IdiomaContext';
@@ -382,8 +384,8 @@ export function CopilotoPage() {
               </div>
             </div>
 
-            {/* Selector de Modo: Chat vs Calculador */}
-            <div className="flex items-center gap-1 p-1 bg-[#111827] rounded-2xl border border-white/10 shrink-0 shadow-sm">
+            {/* Selector de Modo: Chat vs Calculador vs Detector Visual IA */}
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-[#111827] rounded-2xl border border-white/10 shrink-0 shadow-sm">
               <button
                 type="button"
                 aria-pressed={modoVista === 'chat'}
@@ -410,6 +412,19 @@ export function CopilotoPage() {
                 <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{t('copiloto.calculador')}</span>
               </button>
+              <button
+                type="button"
+                aria-pressed={modoVista === 'detector'}
+                onClick={() => setModoVista('detector')}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  modoVista === 'detector'
+                    ? 'bg-[#55152D] text-white shadow-xs font-bold'
+                    : 'text-[#94A3B8] hover:text-[#E8EDF5]'
+                }`}
+              >
+                <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Detector Visual IA</span>
+              </button>
             </div>
           </div>
         </div>
@@ -420,7 +435,17 @@ export function CopilotoPage() {
           ============================================================ */}
       <section className="max-w-[1100px] mx-auto px-4 sm:px-6">
         <AnimatePresence mode="wait">
-          {modoVista === 'chat' ? (
+          {modoVista === 'detector' ? (
+            <motion.div
+              key="detector"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={TRANSICION_SUAVE}
+            >
+              <DetectorMascotaVision />
+            </motion.div>
+          ) : modoVista === 'chat' ? (
             /* VISTA DE CHAT CONVERSACIONAL */
             <motion.div
               key="chat"

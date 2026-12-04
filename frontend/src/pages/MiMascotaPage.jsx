@@ -3,6 +3,7 @@ import { PageWrapper } from '../components/PageWrapper';
 import { CarnetDigital } from '../components/CarnetDigital';
 import { RuletaVideos } from '../components/RuletaVideos';
 import { SelectorFotoMascota } from '../components/SelectorFotoMascota';
+import { DetectorMascotaVision } from '../components/DetectorMascotaVision';
 import { useSesion } from '../hooks/useSesion';
 import { useTema } from '../context/TemaContext';
 import { useIdioma } from '../context/IdiomaContext';
@@ -1123,6 +1124,11 @@ export function MiMascotaPage() {
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* Detector de Mascotas & Pre-Triaje Visual IA */}
+          <div className="pt-4 border-t border-current/10">
+            <DetectorMascotaVision compact />
           </div>
 
           {/* Videos Educativos Aprobados */}

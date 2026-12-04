@@ -182,4 +182,35 @@ describe('Pipeline de fotografías verificadas sin costo (OSM + Wikidata + Commo
     assert.equal(outcome.photo.provider, 'official_website');
     assert.equal(outcome.photo.photo_url, 'https://cafemiel.cr/images/terraza-real.jpg');
   });
+
+  it('rechaza una foto candidata si Gemini Vision detecta que es un logo o banner genérico', async () => {
+    const place = {
+      id: 'plc_logo_test',
+      name: 'Café Logo',
+      lat: 9.934,
+      lng: -84.065,
+      website: 'https://cafelogo.cr',
+    };
+    const mockFetch = async (url) => {
+      if (String(url).startsWith('https://cafelogo.cr')) {
+        return {
+          ok: true,
+          headers: { get: () => 'text/html' },
+          text: async () => `<html><head><meta property="og:title" content="Café Logo" /><meta property="og:image" content="https://cafelogo.cr/banner.jpg" /></head></html>`,
+        };
+      }
+      return { ok: true, json: async () => ({ features: [], query: { pages: {}, search: [] } }) };
+    };
+
+    const outcome = await verifyAndCatalogPlacePhoto(place, {
+      persist: false,
+      fetchImpl: mockFetch,
+      verifyWithVision: true,
+      visionValidator: async () => ({ valid: false, reason: 'Solo muestra un banner promocional' }),
+    });
+
+    assert.equal(outcome.status, 'rejected_by_vision');
+    assert.equal(outcome.display_message, 'Fotografía no disponible');
+    assert.equal(outcome.persisted, false);
+  });
 });

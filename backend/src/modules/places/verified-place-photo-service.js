@@ -5,6 +5,9 @@ const wikimediaPlacesClient = require('../../shared/clients/wikimedia-places-cli
 const panoramaxPlacesClient = require('../../shared/clients/panoramax-places-client');
 const mapillaryPlacesClient = require('../../shared/clients/mapillary-places-client');
 const officialWebsitePhotoClient = require('../../shared/clients/official-website-photo-client');
+const geminiClient = require('../../shared/config/gemini-config');
+const photoSecurityValidator = require('./photo-security-validator');
+const supabasePhotoStorage = require('./supabase-photo-storage');
 
 const MIN_APPROVAL_SCORE = 60;
 
@@ -411,13 +414,103 @@ class VerifiedPlacePhotoService {
     return candidates;
   }
 
-  async _persistApprovedPhoto(place, candidate, scoring) {
+  async _verifyPhotoWithVision({ placeName, photoUrl, fetchImpl = fetch, visionValidator = null }) {
+    if (typeof visionValidator === 'function') {
+      return visionValidator({ placeName, photoUrl });
+    }
+    if (process.env.NODE_ENV === 'test' || !geminiClient.isConfigured()) {
+      return { valid: true, skipped: true, reason: 'vision_not_required_or_offline' };
+    }
+    try {
+      const resp = await fetchImpl(photoUrl, { signal: AbortSignal.timeout(6000) });
+      if (!resp.ok) return { valid: false, skipped: false, reason: `image_http_${resp.status}` };
+      const buf = Buffer.from(await resp.arrayBuffer());
+      if (buf.length < 2048 || buf.length > 6 * 1024 * 1024) {
+        return { valid: false, skipped: false, reason: 'image_size_out_of_range' };
+      }
+      const mimeType = resp.headers?.get?.('content-type')?.split(';')[0] || 'image/jpeg';
+      const base64 = buf.toString('base64');
+      const raw = await geminiClient._requestGenerateContent(
+        geminiClient.model,
+        {
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: `Evalúa esta imagen para el restaurante "${placeName}". Responde SOLO JSON válido: {"is_valid_place_photo": true|false, "reason": "breve"}. Marca true SOLO si muestra una fachada real, terraza, interior de restaurante/café o plato real. Marca false si es un logo genérico, banner de texto, calle vacía tapada por carros o imagen inapropiada.`,
+                },
+                { inlineData: { mimeType, data: base64 } },
+              ],
+            },
+          ],
+          generationConfig: { temperature: 0.1, maxOutputTokens: 200, responseMimeType: 'application/json' },
+        },
+        12000
+      );
+      const parsed = geminiClient._safeParseJson(raw?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+      return {
+        valid: parsed?.is_valid_place_photo !== false,
+        skipped: false,
+        reason: parsed?.reason || 'vision_checked',
+      };
+    } catch {
+      return { valid: true, skipped: true, reason: 'vision_fallback_allow' };
+    }
+  }
+
+  async _mirrorApprovedPhotoToStorage({ placeId, photoUrl, fetchImpl = fetch }) {
+    if (!supabasePhotoStorage.isConfigured() || process.env.NODE_ENV === 'test') {
+      return null;
+    }
+    try {
+      const resp = await fetchImpl(photoUrl, { signal: AbortSignal.timeout(8000) });
+      if (!resp.ok) return null;
+      const rawBuffer = Buffer.from(await resp.arrayBuffer());
+      const sanitized = photoSecurityValidator.validateAndSanitizeBuffer(rawBuffer, {
+        minWidth: 300,
+        minHeight: 200,
+      });
+      const uploaded = await supabasePhotoStorage.uploadPrivatePending({
+        placeId,
+        contentHash: sanitized.contentHash,
+        ext: sanitized.ext,
+        buffer: sanitized.sanitizedBuffer,
+        contentType: sanitized.mimeType,
+      });
+      const published = await supabasePhotoStorage.promoteToPublic({
+        objectPath: uploaded.path,
+        contentType: sanitized.mimeType,
+      });
+      return {
+        publicUrl: published.publicUrl,
+        storageBucket: published.publicBucket,
+        storagePath: published.objectPath,
+        contentHash: sanitized.contentHash,
+        mimeType: sanitized.mimeType,
+        byteSize: sanitized.byteSize,
+        width: sanitized.width,
+        height: sanitized.height,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async _persistApprovedPhoto(place, candidate, scoring, { mirrorToStorage = true, fetchImpl = fetch } = {}) {
     const id = `ph_${crypto.randomBytes(8).toString('hex')}`;
+    const mirrored = mirrorToStorage
+      ? await this._mirrorApprovedPhotoToStorage({ placeId: place.id, photoUrl: candidate.photo_url, fetchImpl })
+      : null;
+
+    const finalUrl = mirrored?.publicUrl || candidate.photo_url;
     const attributionText = `${candidate.author} · ${candidate.license} · ${candidate.provider}`;
     const requirementsJson = JSON.stringify({
       confidence_score: scoring.total_score,
       breakdown: scoring.breakdown,
       distance_km: scoring.distance_km,
+      mirrored_to_storage: Boolean(mirrored?.publicUrl),
+      original_url: candidate.photo_url,
       verified_by: 'auto_confidence_engine_v1',
     });
 
@@ -430,34 +523,129 @@ class VerifiedPlacePhotoService {
         `INSERT INTO place_photos (
           id, place_id, provider, external_photo_id, photo_url, author, source_page_url,
           license, license_url, attribution_text, attribution_requirements, photo_type,
+          content_hash, storage_bucket, storage_path, mime_type, byte_size, width, height, exif_stripped,
           alt_text, is_cover, approval_status, approved_by, reviewed_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'fachada', ?, 1, 'approved', 'auto_verifier', CURRENT_TIMESTAMP)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'fachada', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'approved', 'auto_verifier', CURRENT_TIMESTAMP)`,
         [
           id,
           place.id,
           candidate.provider,
           candidate.external_photo_id || null,
-          candidate.photo_url,
+          finalUrl,
           candidate.author,
           candidate.source_page_url,
           candidate.license,
           candidate.license_url || null,
           attributionText,
           requirementsJson,
+          mirrored?.contentHash || null,
+          mirrored?.storageBucket || null,
+          mirrored?.storagePath || null,
+          mirrored?.mimeType || null,
+          mirrored?.byteSize || null,
+          mirrored?.width || null,
+          mirrored?.height || null,
+          mirrored ? 1 : 0,
           `${place.name} - fachada verificada (${candidate.provider})`,
         ]
       );
-      return { saved: true, photo_id: id };
+      return { saved: true, photo_id: id, mirrored: Boolean(mirrored?.publicUrl), photo_url: finalUrl };
     } catch (err) {
       return { saved: false, error: err.message };
     }
   }
 
   /**
+   * Permite que un usuario registrado aporte una fotografía real del restaurante.
+   * Elimina EXIF, valida formato/dimensiones y la registra como pending_review para moderación admin.
+   */
+  async submitCommunityPhoto({ place, userId, imageBase64, photoType = 'terraza', altText = '' }) {
+    if (!place || !place.id) {
+      const err = new Error('Restaurante inválido.');
+      err.status = 400;
+      err.code = 'INVALID_PLACE_INPUT';
+      throw err;
+    }
+    const cleanB64 = String(imageBase64 || '').replace(/^data:image\/[a-z0-9.+-]+;base64,/i, '').trim();
+    if (!cleanB64) {
+      const err = new Error('El campo image_base64 es obligatorio.');
+      err.status = 400;
+      err.code = 'MISSING_IMAGE';
+      throw err;
+    }
+
+    const rawBuffer = Buffer.from(cleanB64, 'base64');
+    const sanitized = photoSecurityValidator.validateAndSanitizeBuffer(rawBuffer, {
+      minWidth: 300,
+      minHeight: 200,
+    });
+
+    const allowedTypes = new Set(['fachada', 'interior', 'terraza', 'plato', 'otro']);
+    const safeType = allowedTypes.has(String(photoType).toLowerCase()) ? String(photoType).toLowerCase() : 'terraza';
+    const id = `ph_comm_${crypto.randomBytes(8).toString('hex')}`;
+
+    let storageBucket = null;
+    let storagePath = null;
+    let photoUrl = `pending://community/${place.id}/${sanitized.contentHash}.${sanitized.ext}`;
+
+    if (supabasePhotoStorage.isConfigured() && process.env.NODE_ENV !== 'test') {
+      const uploaded = await supabasePhotoStorage.uploadPrivatePending({
+        placeId: place.id,
+        contentHash: sanitized.contentHash,
+        ext: sanitized.ext,
+        buffer: sanitized.sanitizedBuffer,
+        contentType: sanitized.mimeType,
+      });
+      storageBucket = uploaded.bucket;
+      storagePath = uploaded.path;
+      photoUrl = `storage://${uploaded.bucket}/${uploaded.path}`;
+    }
+
+    await execute(
+      `INSERT INTO place_photos (
+        id, place_id, provider, photo_url, author, license, attribution_text,
+        photo_type, content_hash, storage_bucket, storage_path, mime_type,
+        byte_size, width, height, exif_stripped, alt_text, is_cover, approval_status
+      ) VALUES (?, ?, 'community_upload', ?, ?, 'Aporte comunitario Synodos', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, 'pending_review')`,
+      [
+        id,
+        place.id,
+        photoUrl,
+        `usuario:${userId || 'anon'}`,
+        'Aporte de la comunidad Synodos (pendiente de moderación)',
+        safeType,
+        sanitized.contentHash,
+        storageBucket,
+        storagePath,
+        sanitized.mimeType,
+        sanitized.byteSize,
+        sanitized.width,
+        sanitized.height,
+        altText ? String(altText).slice(0, 180) : `${place.name} - ${safeType}`,
+      ]
+    );
+
+    return {
+      photo_id: id,
+      place_id: place.id,
+      approval_status: 'pending_review',
+      photo_type: safeType,
+      exif_stripped: true,
+      width: sanitized.width,
+      height: sanitized.height,
+      byte_size: sanitized.byteSize,
+      storage_bucket: storageBucket,
+    };
+  }
+
+  /**
    * Evalúa y verifica una fotografía real para un restaurante usando únicamente fuentes sin costo.
    * Nunca guarda ni devuelve imágenes con baja coincidencia.
    */
-  async verifyAndCatalogPlacePhoto(place, { persist = false, osmTags = {}, fetchImpl = fetch, requestedProvider = null } = {}) {
+  async verifyAndCatalogPlacePhoto(
+    place,
+    { persist = false, osmTags = {}, fetchImpl = fetch, requestedProvider = null, verifyWithVision = false, visionValidator = null, mirrorToStorage = true } = {}
+  ) {
     if (requestedProvider) {
       assertZeroCostProvider(requestedProvider);
     }
@@ -511,9 +699,33 @@ class VerifiedPlacePhotoService {
       };
     }
 
-    let persistence = { saved: false, photo_id: null };
+    if (verifyWithVision || typeof visionValidator === 'function') {
+      const visionCheck = await this._verifyPhotoWithVision({
+        placeName: place.name,
+        photoUrl: best.candidate.photo_url,
+        fetchImpl,
+        visionValidator,
+      });
+      if (!visionCheck.valid) {
+        return {
+          place_id: place.id,
+          place_name: place.name,
+          status: 'rejected_by_vision',
+          display_message: 'Fotografía no disponible',
+          confidence_score: best.scoring.total_score,
+          vision_reason: visionCheck.reason,
+          evaluated_count: evaluated.length,
+          persisted: false,
+        };
+      }
+    }
+
+    let persistence = { saved: false, photo_id: null, mirrored: false, photo_url: best.candidate.photo_url };
     if (persist) {
-      persistence = await this._persistApprovedPhoto(place, best.candidate, best.scoring);
+      persistence = await this._persistApprovedPhoto(place, best.candidate, best.scoring, {
+        mirrorToStorage,
+        fetchImpl,
+      });
     }
 
     return {
@@ -527,7 +739,7 @@ class VerifiedPlacePhotoService {
       photo: {
         provider: best.candidate.provider,
         external_photo_id: best.candidate.external_photo_id,
-        photo_url: best.candidate.photo_url,
+        photo_url: persistence.photo_url || best.candidate.photo_url,
         author: best.candidate.author,
         license: best.candidate.license,
         license_url: best.candidate.license_url || null,
@@ -535,6 +747,7 @@ class VerifiedPlacePhotoService {
       },
       evaluated_count: evaluated.length,
       persisted: persistence.saved,
+      mirrored_to_storage: Boolean(persistence.mirrored),
       photo_id: persistence.photo_id || null,
     };
   }

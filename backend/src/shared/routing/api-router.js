@@ -430,6 +430,28 @@ router.post('/places/:id/verify-photo', async (req, res, next) => {
   }
 });
 
+router.post('/places/:id/photos/community', requireAuth, async (req, res, next) => {
+  try {
+    const verifiedPhotoService = require('../../modules/places/verified-place-photo-service');
+    const place = await placesRepository.findById(req.params.id);
+    if (!place) return failure(res, 'Lugar no encontrado', 'NOT_FOUND', null, 404);
+
+    const result = await verifiedPhotoService.submitCommunityPhoto({
+      place,
+      userId: req.user?.id || req.user?.sub || null,
+      imageBase64: req.body?.image_base64,
+      photoType: req.body?.photo_type || 'terraza',
+      altText: req.body?.alt_text || '',
+    });
+    return success(res, result, null, 201);
+  } catch (err) {
+    if (err.status === 400 || err.code === 'MISSING_IMAGE' || err.code === 'INVALID_IMAGE_FORMAT') {
+      return badRequest(res, err.message, { code: err.code });
+    }
+    next(err);
+  }
+});
+
 router.get('/places/export/geojson', async (req, res, next) => {
   try {
     const places = await placesRepository.findAll({ limit: 1000 });

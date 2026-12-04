@@ -395,6 +395,49 @@ export function DetectorMascotaVision({ compact = false }) {
               <span className="text-[11px] font-mono opacity-65">ID: {resultado.analysis_id}</span>
             </div>
 
+            {/* Veredicto Directo: ¿Ocupa ir a Emergencias o se puede tratar en casa / consulta? */}
+            {triage && (
+              <div
+                className={`p-4 rounded-2xl border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  triage.immediate_emergency || triage.severity_level === 'urgente'
+                    ? 'bg-rose-500/15 border-rose-500/60 text-rose-800 dark:text-rose-200'
+                    : triage.severity_level === 'moderado'
+                      ? 'bg-amber-500/15 border-amber-500/50 text-amber-900 dark:text-amber-200'
+                      : 'bg-emerald-500/12 border-emerald-500/45 text-emerald-900 dark:text-emerald-200'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  {triage.immediate_emergency || triage.severity_level === 'urgente' ? (
+                    <AlertTriangle className="w-6 h-6 text-rose-500 shrink-0 mt-0.5" />
+                  ) : triage.severity_level === 'moderado' ? (
+                    <Stethoscope className="w-6 h-6 text-amber-500 shrink-0 mt-0.5" />
+                  ) : (
+                    <CheckCircle2 className="w-6 h-6 text-emerald-500 shrink-0 mt-0.5" />
+                  )}
+                  <div className="space-y-0.5">
+                    <p className="font-bold text-sm sm:text-base">
+                      {triage.immediate_emergency || triage.severity_level === 'urgente'
+                        ? '🚨 REQUIERE EMERGENCIAS VETERINARIAS DE INMEDIATO'
+                        : triage.severity_level === 'moderado'
+                          ? '🩺 No es emergencia crítica, pero requiere consulta veterinaria (24–48 h)'
+                          : '✅ Estado estable: se puede observar y cuidar en casa'}
+                    </p>
+                    <p className="text-xs opacity-90">
+                      {triage.vet_escalation_message ||
+                        (triage.requires_vet_visit
+                          ? 'Acude con un médico veterinario siguiendo las clínicas recomendadas abajo.'
+                          : 'Sin signos visuales graves detectados; aplica los primeros cuidados y vigila cambios.')}
+                    </p>
+                  </div>
+                </div>
+                {plan?.urgency_timeline && (
+                  <span className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-black/15 dark:bg-white/10 shrink-0 self-start sm:self-center">
+                    {plan.urgency_timeline}
+                  </span>
+                )}
+              </div>
+            )}
+
             {/* Perfil físico detectado */}
             {perfil && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">

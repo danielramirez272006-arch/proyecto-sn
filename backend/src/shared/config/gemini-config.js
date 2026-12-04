@@ -13,7 +13,7 @@ class GeminiSafeClient {
     this.requestCountToday = 0;
     this.providerName = 'Google Gemini';
     this.timeoutMs = parseInt(process.env.GEMINI_TIMEOUT_MS || '9000', 10);
-    this.visionTimeoutMs = parseInt(process.env.GEMINI_VISION_TIMEOUT_MS || '14000', 10);
+    this.visionTimeoutMs = parseInt(process.env.GEMINI_VISION_TIMEOUT_MS || '25000', 10);
     this.chatSessions = new Map(); // session_id -> array of { role: 'user' | 'model', content: string }
   }
 

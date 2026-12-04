@@ -218,6 +218,21 @@ export function LugarFoto({
         className={className}
       />
 
+      {/* Acceso directo gratuito a fotos y fachada real en Google Maps */}
+      {!compacto && (
+        <a
+          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${String(alt || '').replace(/^Fotografía de\s+/i, '').replace(/^Photo of\s+/i, '').trim()} Costa Rica`)}`}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(e) => e.stopPropagation()}
+          style={{ backgroundColor: 'rgba(9, 13, 20, 0.78)', color: '#FFFFFF' }}
+          className="absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold backdrop-blur-xs border border-white/15 hover:bg-black/90 transition-colors"
+        >
+          <ExternalLink className="w-2.5 h-2.5 shrink-0 text-[#F27B91]" aria-hidden="true" />
+          <span style={{ color: '#FFFFFF' }}>Google Maps</span>
+        </a>
+      )}
+
       {/* Atribución compacta (solo fuentes externas, posicionada sin tapar pie de tarjeta) */}
       {mostrarBadgeExterno && (
         <div

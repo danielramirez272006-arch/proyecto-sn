@@ -170,6 +170,7 @@ class PetVisionTriageService {
       'Eres un asistente experto en pre-triaje visual veterinario y bienestar animal para Synodos Costa Rica (Gran Área Metropolitana - GAM).',
       'Tu objetivo es analizar la(s) fotografía(s) de una mascota y entregar SIEMPRE una orientación APROXIMADA en español claro, empático y responsable.',
       'REGLAS CRÍTICAS:',
+      '0. VALIDACIÓN OBLIGATORIA DE ANIMAL: Primero verifica si en la(s) fotografía(s) aparece realmente un animal o mascota (perro, gato, conejo, búho/ave, hámster, tortuga, reptil, etc.). Si la imagen muestra únicamente personas, objetos, comida, autos, paisajes, pantallas, documentos, texto o cualquier cosa que NO sea un animal real, devuelve OBLIGATORIAMENTE "is_pet_detected": false y "non_pet_reason": "descripción breve en español de lo que se ve en la imagen".',
       '1. NUNCA afirmes que tu respuesta es un diagnóstico clínico definitivo; aclara siempre que es una estimación visual aproximada.',
       '2. Evalúa tanto el perfil físico aproximado (especie, raza/cruce probable, rango de peso en kg, etapa de edad, color de manto, condición corporal) como posibles problemas visibles en: patas/almohadillas (quemaduras por asfalto, espinas, heridas), piel/pelaje (alopecia, dermatitis, irritación, garrapatas), ojos/orejas (enrojecimiento, secreción, otitis), dientes/encías y postura/estrés térmico.',
       '3. Clasifica la gravedad en severity_level: "leve" (sin anomalías graves), "moderado" (signo visible que requiere consulta veterinaria en 24-48h) o "urgente" (problema grande, herida abierta, quemadura severa, sangrado, inflamación aguda, golpe de calor, infección ocular o dolor intenso que requiere ir al veterinario DE INMEDIATO).',
@@ -198,6 +199,20 @@ class PetVisionTriageService {
           temperature: 0.2
         })
         .catch(() => null);
+    }
+
+    if (aiResult && aiResult.is_pet_detected === false) {
+      const reason = sanitizePii(
+        aiResult.non_pet_reason ||
+          aiResult.visual_health_triage?.visual_summary ||
+          'no se detectó ningún animal en la fotografía'
+      );
+      const err = new Error(
+        `Foto rechazada: la imagen no corresponde a una mascota (${reason}). Sube una foto real de tu perro, gato u otro animal.`
+      );
+      err.status = 400;
+      err.code = 'NOT_A_PET_IMAGE';
+      throw err;
     }
 
     const liveComfort = await liveComfortPromise;
@@ -436,6 +451,7 @@ class PetVisionTriageService {
   _buildVisionPrompt({ focusArea, userNotes, petContext, imagesCount }) {
     const contextParts = [];
     if (petContext.nombre) contextParts.push(`Nombre: ${sanitizePii(petContext.nombre)}`);
+    if (petContext.especie) contextParts.push(`Especie declarada: ${sanitizePii(petContext.especie)}`);
     if (petContext.raza) contextParts.push(`Raza declarada: ${sanitizePii(petContext.raza)}`);
     if (petContext.pesoKg || petContext.peso_kg) contextParts.push(`Peso declarado: ${petContext.pesoKg || petContext.peso_kg} kg`);
     if (petContext.edadAnos || petContext.edad_anos) contextParts.push(`Edad declarada: ${petContext.edadAnos || petContext.edad_anos} años`);
@@ -446,9 +462,10 @@ class PetVisionTriageService {
     }
 
     return [
-      `Analiza ${imagesCount > 1 ? `estas ${imagesCount} fotografías` : 'esta fotografía'} de mascota y devuelve un JSON con la siguiente estructura exacta:`,
+      `Analiza ${imagesCount > 1 ? `estas ${imagesCount} fotografías` : 'esta fotografía'} y primero valida si aparece un animal/mascota real. Si NO hay ningún animal en la imagen, responde con "is_pet_detected": false y "non_pet_reason". Si SÍ hay un animal, devuelve un JSON con la siguiente estructura exacta:`,
       '{',
       '  "is_pet_detected": true,',
+      '  "non_pet_reason": "",',
       '  "confidence_score": 0.86,',
       '  "approximate_profile": {',
       '    "species": "Canino | Felino | Otro",',

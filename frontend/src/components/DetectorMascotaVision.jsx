@@ -166,6 +166,7 @@ export function DetectorMascotaVision({ compact = false }) {
       const items = await petVisionService.getHistory(8).catch(() => null);
       if (items) setHistorial(items);
     } catch (err) {
+      setResultado(null);
       setErrorMsg(err?.message || 'No se pudo completar el análisis visual. Verifica la conexión con el backend.');
     } finally {
       setAnalizando(false);

@@ -78,10 +78,8 @@ async function initDatabase() {
             allowExitOnIdle: true,
           };
         }
+        poolConfig.options = poolConfig.options || '-c search_path=app_private,public';
         const pool = new Pool(poolConfig);
-        pool.on('connect', (client) => {
-          client.query('SET search_path TO app_private, public').catch(() => {});
-        });
         pool.on('error', (poolErr) => {
           console.error('[DB] Error en conexión inactiva del pool PostgreSQL:', formatDbError(poolErr));
         });

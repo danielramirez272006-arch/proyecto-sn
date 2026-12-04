@@ -6,6 +6,7 @@ import { useResolvedPlacePhotos, useDatabasePlaces } from '../shared/services/pl
 import { LugarFoto } from '../components/LugarFoto';
 import { PageWrapper } from '../components/PageWrapper';
 import { Modal } from '../components/ui/Modal';
+import { ModalFotoYDueno } from '../components/ModalFotoYDueno';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { useIdioma } from '../context/IdiomaContext';
@@ -83,6 +84,7 @@ export function TerrazasPage() {
   const [filtroZona, setFiltroZona] = useState('todas');
   const [soloEspacioDisponible, setSoloEspacioDisponible] = useState(false);
   const [terrazaSeleccionada, setTerrazaSeleccionada] = useState(null);
+  const [modalFotoDueno, setModalFotoDueno] = useState(null);
   const [compararIds, setCompararIds] = useState([]);
   const [backendPlacesCount, setBackendPlacesCount] = useState(null);
   const [paginaActual, setPaginaActual] = useState(1);
@@ -961,19 +963,35 @@ export function TerrazasPage() {
                     {t('terrazasExt.horarioSugerido')} <strong className="text-[#E8EDF5]">{terrazaSeleccionada.horarioRecomendado}</strong>
                   </span>
                 </div>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => setTerrazaSeleccionada(null)}
-                  className="bg-[#55152D] hover:bg-[#6E1E3A] text-white"
-                >
-                  {t('terrazasExt.cerrarAuditoria')}
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setModalFotoDueno({ id: terrazaSeleccionada.id, nombre: terrazaSeleccionada.nombre })}
+                  >
+                    Subir foto / Soy el dueño
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => setTerrazaSeleccionada(null)}
+                    className="bg-[#55152D] hover:bg-[#6E1E3A] text-white"
+                  >
+                    {t('terrazasExt.cerrarAuditoria')}
+                  </Button>
+                </div>
               </div>
             </div>
           </Modal>
         )}
       </AnimatePresence>
+
+      <ModalFotoYDueno
+        abierto={Boolean(modalFotoDueno)}
+        onClose={() => setModalFotoDueno(null)}
+        placeId={modalFotoDueno?.id}
+        placeName={modalFotoDueno?.nombre}
+      />
     </PageWrapper>
   );
 }

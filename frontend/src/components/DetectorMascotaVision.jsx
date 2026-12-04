@@ -29,6 +29,11 @@ import { useTema } from '../context/TemaContext';
 import { useIdioma } from '../context/IdiomaContext';
 import { useSesion } from '../hooks/useSesion';
 import { fileToCompressedDataUrl, petVisionService } from '../shared/services/pet-vision-service';
+import {
+  SINTOMAS_RAPIDOS_I18N,
+  FOCUS_AREAS_I18N,
+  TEXTOS_VISION_I18N
+} from '../data/locales/mascotaExtra';
 
 const FOCUS_AREAS_DEFAULT = [
   { id: 'general', label: 'Inspección General y Perfil Físico' },
@@ -43,115 +48,10 @@ const FOCUS_AREAS_DEFAULT = [
   { id: 'golpe_calor_respiracion', label: 'Estrés Térmico, Jadeo Excesivo o Golpe de Calor' }
 ];
 
-const SINTOMAS_RAPIDOS_I18N = {
-  es: ['Decaído o sin apetito', 'Cojera o molestia al caminar', 'Piel roja o picazón', 'Ojos llorosos o secreción', 'Jadeo excesivo'],
-  en: ['Lethargic or no appetite', 'Limping or pain walking', 'Red skin or itching', 'Watery eyes or discharge', 'Excessive panting'],
-  zh: ['精神萎靡或食欲不振', '跛行或行走疼痛', '皮肤发红或瘙痒', '流泪或眼部分泌物', '过度喘气']
-};
-
-const TEXTOS_VISION = {
-  es: {
-    titulo: 'Detector de Mascotas & Pre-Triaje Visual IA',
-    soloReales: 'Solo animales reales',
-    subtitulo: 'Sube de 1 a 3 fotos reales de tu perro, gato u otra mascota para estimar raza, peso aproximado, estado visual y clínicas GAM cercanas.',
-    usarFoto: 'Usar foto de',
-    miMascota: 'mi mascota',
-    paso1: '1. Fotografías',
-    usarUrl: 'Usar enlace URL',
-    ocultarUrl: 'Ocultar URL',
-    soltar: 'Suelta tus fotos aquí',
-    agregarOtra: 'Agregar otra foto',
-    arrastra: 'Arrastra o haz clic para subir fotos',
-    exif: 'Limpiamos metadatos EXIF/GPS automáticamente (Ley N.º 8968)',
-    paso2: '2. Área a evaluar',
-    paso3: '3. Síntomas u observaciones (opcional)',
-    phSintomas: 'Ej.: Se lame mucho la pata delantera derecha después de caminar al mediodía, o tiene enrojecimiento en la oreja...',
-    comparar: 'Comparar evolución contra un análisis previo (opcional)',
-    nuevoIndep: 'Nuevo análisis independiente',
-    aviso: 'Orientación aproximada por IA; no reemplaza consulta veterinaria.',
-    gpsActivo: 'GPS activo (clínicas cercanas)',
-    gpsDetectando: 'Detectando GPS...',
-    gpsActivar: 'Activar GPS cercano',
-    analizando: 'Analizando con Gemini Vision...',
-    compararBtn: 'Comparar evolución',
-    analizarBtn: 'Analizar mascota',
-    historialTitulo: 'Historial Reciente de Pre-Triaje Visual',
-    actualizar: 'Actualizar',
-    cargando: 'Cargando...',
-    sinHistorial: 'Aún no hay análisis recientes registrados en esta sesión.',
-    ver: 'Ver',
-    seguir: 'Seguir'
-  },
-  en: {
-    titulo: 'AI Pet Detector & Visual Pre-Triage',
-    soloReales: 'Real animals only',
-    subtitulo: 'Upload 1 to 3 real photos of your dog, cat, or other pet to estimate breed, approximate weight, visual condition, and nearby GAM clinics.',
-    usarFoto: 'Use photo of',
-    miMascota: 'my pet',
-    paso1: '1. Photographs',
-    usarUrl: 'Use image URL',
-    ocultarUrl: 'Hide URL',
-    soltar: 'Drop your photos here',
-    agregarOtra: 'Add another photo',
-    arrastra: 'Drag & drop or click to upload photos',
-    exif: 'EXIF/GPS metadata is stripped automatically (Law No. 8968)',
-    paso2: '2. Area to evaluate',
-    paso3: '3. Symptoms or notes (optional)',
-    phSintomas: 'E.g., Licking front right paw after noon walk, or redness in ear...',
-    comparar: 'Compare evolution against a previous analysis (optional)',
-    nuevoIndep: 'New independent analysis',
-    aviso: 'Approximate AI guidance; does not replace a veterinary exam.',
-    gpsActivo: 'GPS active (nearby clinics)',
-    gpsDetectando: 'Detecting GPS...',
-    gpsActivar: 'Enable nearby GPS',
-    analizando: 'Analyzing with Gemini Vision...',
-    compararBtn: 'Compare progress',
-    analizarBtn: 'Analyze pet',
-    historialTitulo: 'Recent Visual Pre-Triage History',
-    actualizar: 'Refresh',
-    cargando: 'Loading...',
-    sinHistorial: 'No recent analyses recorded in this session yet.',
-    ver: 'View',
-    seguir: 'Follow up'
-  },
-  zh: {
-    titulo: 'AI 宠物识别与视觉预检分诊',
-    soloReales: '仅限真实动物',
-    subtitulo: '上传 1 至 3 张真实宠物照片，即可估算品种、体重范围、外观健康状况并推荐附近的 24 小时动物医院。',
-    usarFoto: '使用照片：',
-    miMascota: '我的宠物',
-    paso1: '1. 上传照片',
-    usarUrl: '使用图片链接',
-    ocultarUrl: '隐藏链接',
-    soltar: '将照片拖放到此处',
-    agregarOtra: '添加更多照片',
-    arrastra: '拖放或点击上传照片',
-    exif: '自动清除 EXIF/GPS 隐私元数据（第 8968 号法）',
-    paso2: '2. 评估部位',
-    paso3: '3. 症状或观察记录（可选）',
-    phSintomas: '例如：中午散步后频繁舔右前爪，或耳朵发红...',
-    comparar: '与历史分析对比变化趋势（可选）',
-    nuevoIndep: '新的独立分析',
-    aviso: 'AI 辅助参考建议，不能替代执业兽医的面对面诊断。',
-    gpsActivo: 'GPS 已开启（优先附近医院）',
-    gpsDetectando: '正在定位...',
-    gpsActivar: '开启附近定位',
-    analizando: '正在使用 Gemini Vision 分析...',
-    compararBtn: '对比变化',
-    analizarBtn: '开始识别与分析',
-    historialTitulo: '近期视觉预检记录',
-    actualizar: '刷新',
-    cargando: '加载中...',
-    sinHistorial: '当前会话暂无分析记录。',
-    ver: '查看',
-    seguir: '跟进'
-  }
-};
-
-function badgePorSeveridad(level) {
-  if (level === 'urgente') return { variant: 'danger', label: 'URGENTE · Atención Inmediata' };
-  if (level === 'moderado') return { variant: 'warning', label: 'MODERADO · Revisión 24-48h' };
-  return { variant: 'success', label: 'LEVE · Observación y Cuidados' };
+function badgePorSeveridad(level, tv = TEXTOS_VISION_I18N.es) {
+  if (level === 'urgente') return { variant: 'danger', label: tv.urgenteBadge };
+  if (level === 'moderado') return { variant: 'warning', label: tv.moderadoBadge };
+  return { variant: 'success', label: tv.leveBadge };
 }
 
 export function DetectorMascotaVision({ compact = false }) {
@@ -159,8 +59,9 @@ export function DetectorMascotaVision({ compact = false }) {
   const { idioma } = useIdioma();
   const { mascota } = useSesion();
   const fileInputRef = useRef(null);
-  const tv = TEXTOS_VISION[idioma] || TEXTOS_VISION.es;
-  const sintomasChips = SINTOMAS_RAPIDOS_I18N[idioma] || SINTOMAS_RAPIDOS_I18N.es;
+  const tv = TEXTOS_VISION_I18N[idioma] || TEXTOS_VISION_I18N.en;
+  const sintomasChips = SINTOMAS_RAPIDOS_I18N[idioma] || SINTOMAS_RAPIDOS_I18N.en;
+  const focusAreasI18n = FOCUS_AREAS_I18N[idioma] || FOCUS_AREAS_I18N.en;
 
   const [focusAreas, setFocusAreas] = useState(FOCUS_AREAS_DEFAULT);
   const [focusArea, setFocusArea] = useState('general');
@@ -346,7 +247,7 @@ export function DetectorMascotaVision({ compact = false }) {
     }
   };
 
-  const sev = badgePorSeveridad(resultado?.visual_health_triage?.severity_level);
+  const sev = badgePorSeveridad(resultado?.visual_health_triage?.severity_level, tv);
   const perfil = resultado?.approximate_profile;
   const triage = resultado?.visual_health_triage;
   const plan = resultado?.veterinary_action_plan;
@@ -511,7 +412,7 @@ export function DetectorMascotaVision({ compact = false }) {
                   >
                     {focusAreas.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.label}
+                        {focusAreasI18n[a.id] || a.label}
                       </option>
                     ))}
                   </select>

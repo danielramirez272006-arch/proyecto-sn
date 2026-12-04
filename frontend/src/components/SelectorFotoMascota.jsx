@@ -7,6 +7,7 @@ import {
   obtenerPerfilesPorEspecie,
   buscarPerfilRaza
 } from '../servicios/razasPerrosApi';
+import { ESPECIES_MASCOTA_I18N } from '../data/locales/mascotaExtra';
 
 /**
  * Comprime y redimensiona la imagen seleccionada en el navegador a JPEG máx 512px
@@ -52,7 +53,8 @@ export function SelectorFotoMascota({
   onSeleccionarPerfilRaza
 }) {
   const { esClaro, esMorado } = useTema();
-  const { t } = useIdioma();
+  const { t, idioma } = useIdioma();
+  const especiesDict = ESPECIES_MASCOTA_I18N[idioma] || ESPECIES_MASCOTA_I18N.en;
   const nombreMostrado = nombreMascota || t('comun.tuMascotaDefault');
   const inputRef = useRef(null);
   const [mostrarUrl, setMostrarUrl] = useState(false);
@@ -255,7 +257,7 @@ export function SelectorFotoMascota({
                         : 'bg-current/10 opacity-80 hover:opacity-100'
                     }`}
                   >
-                    {esp.icono} {esp.label}
+                    {especiesDict[esp.id] || esp.label}
                   </button>
                 );
               })}

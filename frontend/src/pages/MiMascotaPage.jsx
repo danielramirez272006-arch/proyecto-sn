@@ -11,6 +11,7 @@ import { useTema } from '../context/TemaContext';
 import { useIdioma } from '../context/IdiomaContext';
 import { LUGARES_GOTOX } from '../data/lugaresGoToX';
 import { ModalDetalleLugar } from '../components/ModalDetalleLugar';
+import { TABS_MASCOTA_I18N, ESPECIES_MASCOTA_I18N } from '../data/locales/mascotaExtra';
 import {
   obtenerAlertasSos,
   publicarAlertaSos,
@@ -245,23 +246,11 @@ export function MiMascotaPage() {
   };
 
   const fotoMascotaActiva = mascotaVista.foto || null;
-  const etiquetasTabs = idioma === 'en'
-    ? { perfil: 'Profile & Health', detector: 'AI Pet Detector', explorar: 'Breeds, SOS & Venues' }
-    : idioma === 'zh'
-      ? { perfil: '档案与健康', detector: 'AI 宠物检测', explorar: '品种、SOS 与场所' }
-      : { perfil: 'Perfil y Salud', detector: 'Detector IA', explorar: 'Razas, SOS y Lugares' };
+  const etiquetasTabs = TABS_MASCOTA_I18N[idioma] || TABS_MASCOTA_I18N.en;
+  const especiesDict = ESPECIES_MASCOTA_I18N[idioma] || ESPECIES_MASCOTA_I18N.en;
 
   const etiquetaEspecie = (id) => {
-    if (idioma === 'en') {
-      if (id === 'Canino') return 'Dogs';
-      if (id === 'Felino') return 'Cats';
-      return 'Rabbits, Owls & Others';
-    }
-    if (idioma === 'zh') {
-      if (id === 'Canino') return '狗狗';
-      if (id === 'Felino') return '猫咪';
-      return '兔子、猫头鹰及其他';
-    }
+    if (especiesDict[id]) return especiesDict[id];
     const found = ESPECIES_MASCOTAS.find((e) => e.id === id);
     return found?.label || id;
   };

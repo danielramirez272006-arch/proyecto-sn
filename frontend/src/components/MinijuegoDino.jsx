@@ -727,13 +727,14 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
               h
             });
 
-            // Hueso amarillo más frecuente y a altura cómoda de salto
-            if (Math.random() < 0.42) {
+            // Hueso amarillo más frecuente y en posición segura/cómoda para recogerlo
+            if (Math.random() < 0.55) {
+              const enSueloSeguro = Math.random() < 0.45;
               g.bonuses.push({
-                x: W + 28 + w * 0.5,
-                y: groundY - 54,
-                w: 20,
-                h: 15
+                x: enSueloSeguro ? W + 115 + w : W + 24 + w * 0.5,
+                y: enSueloSeguro ? groundY - 24 : groundY - 62,
+                w: 22,
+                h: 16
               });
             }
           }
@@ -824,12 +825,22 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
           }
         }
 
-        // Mover bonificaciones (hitbox amplia +12px para recolectar huesos amarillos más fácil)
+        // Mover bonificaciones (imán suave + hitbox amplia para recoger huesos amarillos fácil)
         for (let i = g.bonuses.length - 1; i >= 0; i--) {
           const bn = g.bonuses[i];
           bn.x -= g.speed * dt;
 
-          const pickupPad = 12;
+          const playerCx = playerX + playerW * 0.5;
+          const playerCy = playerY + playerH * 0.5;
+          const boneCx = bn.x + bn.w * 0.5;
+          const boneCy = bn.y + bn.h * 0.5;
+          const dist = Math.hypot(playerCx - boneCx, playerCy - boneCy);
+          if (dist < 75) {
+            bn.x += (playerCx - boneCx) * 0.22 * dt;
+            bn.y += (playerCy - boneCy) * 0.22 * dt;
+          }
+
+          const pickupPad = 24;
           if (
             playerX < bn.x + bn.w + pickupPad &&
             playerX + playerW > bn.x - pickupPad &&

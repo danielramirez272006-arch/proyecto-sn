@@ -119,10 +119,10 @@ export function ScrollCompanion() {
       : 'bg-[#0D1626]/95 border-cyan-400/35 text-slate-100 shadow-2xl';
 
   const superficieCapsula = esClaro
-    ? 'bg-white/92 border-slate-200/90 text-slate-800 shadow-lg'
+    ? 'bg-white/95 border-slate-300/90 text-slate-900 shadow-lg'
     : esMorado
-      ? 'bg-[#1A0B14]/92 border-[#F27B91]/30 text-[#FDF2F6] shadow-xl'
-      : 'bg-[#0F172A]/92 border-slate-700/80 text-slate-100 shadow-xl';
+      ? 'bg-[#1A0B14]/95 border-[#F27B91]/30 text-[#FDF2F6] shadow-xl'
+      : 'bg-[#0F172A]/95 border-slate-700/80 text-slate-100 shadow-xl';
 
   const acentoIcono = esClaro ? 'text-[#501228]' : esMorado ? 'text-[#F27B91]' : 'text-cyan-400';
 

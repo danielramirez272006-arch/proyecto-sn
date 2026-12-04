@@ -144,9 +144,13 @@
 :root[data-tema='claro'] .bg-emerald-600 *,
 :root[data-tema='claro'] .bg-amber-600 *,
 :root[data-tema='claro'] .bg-slate-800 *,
-:root[data-tema='claro'] .bg-slate-900\/65 *,
-:root[data-tema='claro'] .bg-black\/75 *,
-:root[data-tema='claro'] .bg-black\/70 * {
+:root[data-tema='claro'] .bg-slate-900\/65 * {
+  color: #FFFFFF !important;
+}
+
+/* En overlays oscuros (bg-black/70, bg-black/75), no forzar blanco dentro de tarjetas claras */
+:root[data-tema='claro'] .bg-black\/75 > :not(.bg-white),
+:root[data-tema='claro'] .bg-black\/70 > :not(.bg-white) {
   color: #FFFFFF !important;
 }
 

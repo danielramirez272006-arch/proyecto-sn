@@ -171,18 +171,19 @@ export function LugarFoto({
           alt=""
           aria-hidden="true"
           loading="lazy"
-          className={`absolute inset-0 w-full h-full object-cover scale-105 pointer-events-none select-none ${
+          referrerPolicy="no-referrer"
+          className={`absolute inset-0 w-full h-full object-cover scale-110 pointer-events-none select-none ${
             esClaro
-              ? 'opacity-45'
-              : 'opacity-35 invert hue-rotate-180 brightness-90 contrast-95'
+              ? 'opacity-70'
+              : 'opacity-65 invert hue-rotate-180 brightness-95 contrast-110'
           }`}
         />
         <div
           aria-hidden="true"
           className={`absolute inset-0 pointer-events-none ${
             esClaro
-              ? 'bg-gradient-to-t from-white/90 via-white/55 to-white/40'
-              : 'bg-gradient-to-t from-[#090D14]/90 via-[#090D14]/55 to-[#090D14]/40'
+              ? 'bg-gradient-to-t from-white/85 via-white/30 to-white/20'
+              : 'bg-gradient-to-t from-[#090D14]/80 via-[#090D14]/30 to-[#090D14]/20'
           }`}
         />
 

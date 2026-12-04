@@ -90,15 +90,14 @@ function resolverEstiloEditorialPorNombre(altText = '', esClaro = false, esMorad
   };
 }
 
-function latLngToMapTileUrl(lat, lng, esClaro = false, zoom = 16) {
+function latLngToMapTileUrl(lat, lng, zoom = 16) {
   const numLat = Number.isFinite(Number(lat)) ? Number(lat) : 9.9333;
   const numLng = Number.isFinite(Number(lng)) ? Number(lng) : -84.0833;
   const n = 2 ** zoom;
   const x = Math.floor(((numLng + 180) / 360) * n);
   const latRad = (numLat * Math.PI) / 180;
   const y = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
-  const style = esClaro ? 'rastertiles/voyager' : 'dark_all';
-  return `https://a.basemaps.cartocdn.com/${style}/${zoom}/${x}/${y}@2x.png`;
+  return `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`;
 }
 
 /**
@@ -153,7 +152,7 @@ export function LugarFoto({
       .trim();
     const subtituloEditorial =
       idioma === 'en' ? estiloEditorial.etiquetaEn : estiloEditorial.etiquetaEs;
-    const mapTileUrl = latLngToMapTileUrl(lat, lng, esClaro, 16);
+    const mapTileUrl = latLngToMapTileUrl(lat, lng, 16);
     const hasCoords = Number.isFinite(Number(lat)) && Number.isFinite(Number(lng));
     const mapsQuery = hasCoords
       ? `${nombreLimpio} ${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`
@@ -166,13 +165,17 @@ export function LugarFoto({
         style={{ color: colorTextoInline }}
         className={`relative w-full h-full flex flex-col items-center justify-center gap-2 p-5 text-center overflow-hidden bg-gradient-to-br ${estiloEditorial.gradiente} border-b border-white/10`}
       >
-        {/* Mapa real de la cuadra exacta del local (Carto/OSM, 100% gratis) */}
+        {/* Mapa real de la cuadra exacta del local (OpenStreetMap, 100% gratis sin API key) */}
         <img
           src={mapTileUrl}
           alt=""
           aria-hidden="true"
           loading="lazy"
-          className="absolute inset-0 w-full h-full object-cover opacity-55 scale-105 pointer-events-none select-none"
+          className={`absolute inset-0 w-full h-full object-cover scale-105 pointer-events-none select-none ${
+            esClaro
+              ? 'opacity-45'
+              : 'opacity-35 invert hue-rotate-180 brightness-90 contrast-95'
+          }`}
         />
         <div
           aria-hidden="true"

@@ -33,8 +33,28 @@ class PetVideoSmartSearchService {
       try {
         const aiResult = await this.rankWithGemini(cleanQuery, approvedVideos, species);
         if (aiResult) {
-          // Si el catálogo verificado tiene un video adecuado seleccionado por Gemini
-          if (aiResult.best_video_id) {
+          // Rechazar consultas fuera de tema (no relacionadas con mascotas/cuidado animal)
+          if (aiResult.is_off_topic === true) {
+            return {
+              query: cleanQuery,
+              search_mode: 'gemini_ai',
+              source: 'verified_catalog',
+              interpreted_need: aiResult.interpreted_need || cleanQuery,
+              detected_species: 'general',
+              detected_topic: 'fuera_de_tema',
+              is_medical_emergency: false,
+              emergency_alert: null,
+              best_match: null,
+              alternative_matches: [],
+              total_found: 0,
+              direct_answer:
+                aiResult.direct_answer ||
+                'Solo puedo recomendar videos sobre cuidado, salud, alimentación, higiene o conducta de mascotas.',
+            };
+          }
+
+          // Solo aceptar un video del catálogo si Gemini confirma coincidencia satisfactoria
+          if (aiResult.best_video_id && aiResult.has_satisfactory_match !== false) {
             const bestVideo = approvedVideos.find(v => v.id === aiResult.best_video_id || v.youtube_id === aiResult.best_video_id);
             if (bestVideo) {
               return this.formatSuccessfulResponse({
@@ -154,23 +174,27 @@ class PetVideoSmartSearchService {
     }));
 
     const systemInstruction = `Eres el Asistente Veterinario y Buscador Experto de Videos de Mascotas de Sinergia Urbana Costa Rica, potenciado por Google Gemini.
-Tu misión es recibir cualquier duda, síntoma o situación de un dueño de mascota y encontrar el video MÁS INDICADO del catálogo que responda exactamente a su necesidad.
-Si el usuario describe síntomas médicos graves (intoxicación, hemorragia, atragantamiento, golpe de calor, parálisis), marca is_medical_emergency = true y redacta emergency_advice conciso.
-Evalúa los videos disponibles considerando especie, tema y fragmentos específicos de respuesta.
+Tu misión es recibir dudas, síntomas o situaciones sobre mascotas y encontrar ÚNICAMENTE un video del catálogo que responda DE VERDAD al mismo tema y especie.
+
+REGLAS ESTRICTAS DE RELEVANCIA (MUY IMPORTANTE):
+- Si la consulta NO tiene relación con mascotas o cuidado animal, marca is_off_topic = true, has_satisfactory_match = false y best_video_id = null.
+- NUNCA fuerces un video que trata de otro tema o de otra especie solo para devolver algo. Si ningún video del catálogo responde directamente a la consulta del usuario, marca has_satisfactory_match = false y best_video_id = null (y sugiere una búsqueda precisa en suggested_youtube_search).
+- Si el usuario describe síntomas médicos graves (intoxicación, hemorragia, atragantamiento, golpe de calor, parálisis), marca is_medical_emergency = true y redacta emergency_advice conciso.
 
 Devuelve estrictamente un JSON con los siguientes campos:
+- is_off_topic: (boolean: true si la consulta no tiene nada que ver con mascotas)
 - interpreted_need: (string breve explicando qué necesita el usuario)
 - detected_species: 'perros' | 'gatos' | 'aves' | 'conejos' | 'general'
 - detected_topic: 'primeros_auxilios' | 'higiene' | 'alimentacion' | 'conducta' | 'salud'
 - is_medical_emergency: (boolean)
 - emergency_advice: (string con consejo inmediato o vacío si no aplica)
-- has_satisfactory_match: (boolean: true si hay un video del catálogo que responde bien, false si ninguno es adecuado)
-- best_video_id: (id del video más indicado de la lista suministrada, o null si ninguno sirve)
+- has_satisfactory_match: (boolean: true SOLO si el video seleccionado responde directamente al tema consultado; false si ninguno es adecuado)
+- best_video_id: (id del video que realmente responde al tema, o null si ninguno sirve)
 - best_start_seconds: (número entero con el segundo exacto donde se explica la solución)
 - why_recommended: (explicación empática y clara de por qué este video es el mejor para la situación del usuario)
 - direct_answer: (respuesta directa en 1 o 2 oraciones para el usuario)
-- ranked_video_ids: (array con los IDs de videos alternativos ordenados por relevancia)
-- suggested_youtube_search: (término de búsqueda optimizado para YouTube por si se requiere buscar videos adicionales)`;
+- ranked_video_ids: (array SOLO con IDs de videos alternativos realmente relacionados con el tema)
+- suggested_youtube_search: (término de búsqueda específico de mascotas/veterinaria para YouTube si has_satisfactory_match es false)`;
 
     const prompt = `Consulta del dueño de mascota: "${userQuery}"
 ${speciesFilter ? `Filtro de especie sugerido: ${speciesFilter}` : ''}
@@ -364,9 +388,27 @@ ${JSON.stringify(catalogSummary, null, 2)}`;
       };
     });
 
+    // Umbral mínimo de relevancia: nunca devolver un video irrelevante cuando no hubo coincidencia real
+    if (!bestVideo || (bestScore < 1 && !isEmergency)) {
+      return {
+        query: userQuery,
+        search_mode: 'resilient_heuristic',
+        source: 'verified_catalog',
+        interpreted_need: `Búsqueda de cuidado animal sobre: "${userQuery}"`,
+        detected_species: 'general',
+        detected_topic: 'sin_coincidencia',
+        is_medical_emergency: isEmergency,
+        emergency_alert: this.buildEmergencyAlert(isEmergency),
+        best_match: null,
+        alternative_matches: [],
+        total_found: 0,
+        direct_answer: `No encontré un video exacto sobre "${userQuery}" en el catálogo verificado. Prueba con palabras clave más específicas sobre tu mascota (ej. especie y tema).`
+      };
+    }
+
     const startSeconds = bestFragment ? bestFragment.start_seconds : 0;
     const sortedAlts = scoredVideos
-      .filter(item => item.video.id !== bestVideo.id)
+      .filter(item => item.video.id !== bestVideo.id && item.score >= 1)
       .sort((a, b) => b.score - a.score)
       .slice(0, limit)
       .map(item => ({

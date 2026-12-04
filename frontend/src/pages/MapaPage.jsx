@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import { useReducedMotion } from 'motion/react';
 import { TERRAZAS } from '../data/terrazas';
 import { PageWrapper } from '../components/PageWrapper';
+import { BuscadorIARestaurantes } from '../components/BuscadorIARestaurantes';
 import { useTelemetria } from '../hooks/useTelemetria';
 import { useTema } from '../context/TemaContext';
 import { useIdioma } from '../context/IdiomaContext';
@@ -289,17 +290,38 @@ export function MapaPage() {
     [prefersReducedMotion]
   );
 
-  // Cargar lugares de demostración y señales externas ya existentes (si las hay)
-  const lugaresAdaptados = useMemo(() => {
-    const demos = TERRAZAS.map((t) =>
-      adaptarTerrazaDemo(t, COORDENADAS_TERRAZAS[t.id], ubicacionUsuario)
-    ).filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
+  const handleResultadosIA = useCallback(
+    (aiPlaces = []) => {
+      const mapped = (Array.isArray(aiPlaces) ? aiPlaces : []).map((p, idx) => ({
+        id: p.id || `ai_map_${Date.now()}_${idx}`,
+        name: p.name,
+        category: p.category || 'restaurant',
+        address: p.zone || 'Costa Rica',
+        lat: Number(p.lat),
+        lng: Number(p.lng),
+        pet_access_status: /confirmado|terraza|pet-friendly/i.test(String(p.pet_friendly_status || ''))
+          ? 'allowed'
+          : 'unknown',
+        outdoor_seating: /terraza|jard[ií]n/i.test(`${p.pet_friendly_status || ''} ${p.why_recommended || ''}`),
+        opening_hours: p.schedule_hint || null,
+        source_url: p.google_maps_url || null,
+        source: p.source || 'ai_search',
+      }));
+      setLugaresExternosRaw(mapped);
+      if (mapped[0] && Number.isFinite(mapped[0].lat) && Number.isFinite(mapped[0].lng)) {
+        enfocarMapa(mapped[0].lat, mapped[0].lng, 15);
+      }
+    },
+    [enfocarMapa]
+  );
 
+  // Mostrar únicamente resultados reales del Buscador IA / búsquedas activas (sin tarjetas estáticas viejas)
+  const lugaresAdaptados = useMemo(() => {
     const externos = lugaresExternosRaw
       .map((item) => adaptarLugarExterno(item, ubicacionUsuario))
       .filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
 
-    return [...demos, ...externos];
+    return externos;
   }, [lugaresExternosRaw, ubicacionUsuario]);
 
   const lugaresVisibles = useMemo(() => {
@@ -715,6 +737,11 @@ export function MapaPage() {
 
   return (
     <PageWrapper className="w-full space-y-6 pb-12 overflow-x-hidden">
+      {/* Buscador IA conectado directamente a los pines del mapa */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+        <BuscadorIARestaurantes onResultsChange={handleResultadosIA} />
+      </div>
+
       {/* Encabezado Hero Editorial con jerarquía amplia como las demás páginas */}
       <section
         className={`gotox-hero-section relative overflow-hidden pt-8 pb-7 md:pt-11 md:pb-9 border-b ${tokens.bordeSuave}`}

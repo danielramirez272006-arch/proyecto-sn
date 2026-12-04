@@ -205,7 +205,7 @@ const TEXTOS_BUSCADOR = {
   },
 };
 
-export function BuscadorIARestaurantes() {
+export function BuscadorIARestaurantes({ onResultsChange = null } = {}) {
   const { idioma } = useIdioma();
   const { esClaro, esMorado } = useTema();
   const tx = TEXTOS_BUSCADOR[idioma] || TEXTOS_BUSCADOR.es;
@@ -231,6 +231,9 @@ export function BuscadorIARestaurantes() {
         limit: 5,
       });
       setResultado(data);
+      if (typeof onResultsChange === 'function' && Array.isArray(data?.places)) {
+        onResultsChange(data.places);
+      }
     } catch (err) {
       setError(err?.message || 'No se pudo completar la búsqueda inteligente.');
     } finally {

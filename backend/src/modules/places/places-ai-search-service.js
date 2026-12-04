@@ -20,6 +20,17 @@ function resolveLanguage(raw = 'es') {
   return SUPPORTED_LANGUAGES[code] ? code : 'es';
 }
 
+function normalizeCrCoord(lat, lng, idx = 0) {
+  const nLat = Number(lat);
+  const nLng = Number(lng);
+  if (Number.isFinite(nLat) && Number.isFinite(nLng) && nLat >= 8.0 && nLat <= 11.3 && nLng >= -86.0 && nLng <= -82.5) {
+    return { lat: nLat, lng: nLng };
+  }
+  // Fallback centrado en San José con ligera separación para no apilar pines
+  const offset = (idx % 5) * 0.0025;
+  return { lat: Number((9.9333 + offset).toFixed(5)), lng: Number((-84.0725 + offset).toFixed(5)) };
+}
+
 function buildGoogleMapsUrl(name, zone = 'Costa Rica') {
   const q = [name, zone, 'Costa Rica'].filter(Boolean).join(' ');
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
@@ -113,6 +124,8 @@ VERIFICACIÓN CON GOOGLE SEARCH:
       "why_recommended": "Por qué encaja con la búsqueda (1-2 frases concretas)",
       "estimated_budget_crc": "Ej. ₡6.000 - ₡14.000",
       "schedule_hint": "Horario habitual o Consultar en Google Maps",
+      "lat": 9.9352,
+      "lng": -84.0628,
       "verified_open": true
     }
   ]
@@ -145,19 +158,24 @@ Cantidad máxima de lugares reales y abiertos a devolver: ${safeLimit}`;
         const rawPlaces = Array.isArray(parsed?.places) ? parsed.places.slice(0, safeLimit) : [];
         const normalizedPlaces = rawPlaces
           .filter((p) => p && p.name)
-          .map((p, idx) => ({
-            id: `ai_g_${Date.now()}_${idx}`,
-            name: String(p.name).trim(),
-            zone: String(p.zone || zone).trim(),
-            category: String(p.category || 'Restaurante').trim(),
-            pet_friendly_status: String(p.pet_friendly_status || 'Consultar').trim(),
-            why_recommended: String(p.why_recommended || '').trim(),
-            estimated_budget_crc: String(p.estimated_budget_crc || '₡6.000 - ₡14.000').trim(),
-            schedule_hint: String(p.schedule_hint || 'Consultar en Google Maps').trim(),
-            verified_open: p.verified_open !== false,
-            google_maps_url: buildGoogleMapsUrl(p.name, p.zone || zone),
-            source: 'gemini_google_search',
-          }));
+          .map((p, idx) => {
+            const coords = normalizeCrCoord(p.lat, p.lng, idx);
+            return {
+              id: `ai_g_${Date.now()}_${idx}`,
+              name: String(p.name).trim(),
+              zone: String(p.zone || zone).trim(),
+              category: String(p.category || 'Restaurante').trim(),
+              pet_friendly_status: String(p.pet_friendly_status || 'Consultar').trim(),
+              why_recommended: String(p.why_recommended || '').trim(),
+              estimated_budget_crc: String(p.estimated_budget_crc || '₡6.000 - ₡14.000').trim(),
+              schedule_hint: String(p.schedule_hint || 'Consultar en Google Maps').trim(),
+              lat: coords.lat,
+              lng: coords.lng,
+              verified_open: p.verified_open !== false,
+              google_maps_url: buildGoogleMapsUrl(p.name, p.zone || zone),
+              source: 'gemini_google_search',
+            };
+          });
 
         const responseObj = {
           provider: 'Google Gemini + Google Search Grounding',
@@ -178,24 +196,29 @@ Cantidad máxima de lugares reales y abiertos a devolver: ${safeLimit}`;
           try {
             const dsParsed = await deepSeekClient.generateJson({
               prompt: `Consulta del usuario: "${cleanQuery}"\nZona: ${zone}\nPet-friendly: ${petFriendlyOnly ? 'Sí' : 'Cualquiera'}\nMáximo: ${safeLimit} restaurantes reales y conocidos en Costa Rica.`,
-              systemInstruction: `Eres el Buscador de Restaurantes de Synodos Pet OS en Costa Rica. Responde en ${langName} (${langCode}) exclusivamente con JSON válido: { "summary": string, "places": Array<{ "name": string, "zone": string, "category": string, "pet_friendly_status": string, "why_recommended": string, "estimated_budget_crc": string, "schedule_hint": string, "verified_open": true }> }. Solo recomienda lugares reales y reconocidos de Costa Rica; nunca inventes nombres.`,
+              systemInstruction: `Eres el Buscador de Restaurantes de Synodos Pet OS en Costa Rica. Responde en ${langName} (${langCode}) exclusivamente con JSON válido: { "summary": string, "places": Array<{ "name": string, "zone": string, "category": string, "pet_friendly_status": string, "why_recommended": string, "estimated_budget_crc": string, "schedule_hint": string, "lat": number, "lng": number, "verified_open": true }> }. Incluye coordenadas reales aproximadas (lat, lng) en Costa Rica. Solo recomienda lugares reales y reconocidos; nunca inventes nombres.`,
             });
             const dsPlaces = (Array.isArray(dsParsed?.places) ? dsParsed.places : [])
               .filter((p) => p && p.name)
               .slice(0, safeLimit)
-              .map((p, idx) => ({
-                id: `ai_ds_${Date.now()}_${idx}`,
-                name: String(p.name).trim(),
-                zone: String(p.zone || zone).trim(),
-                category: String(p.category || 'Restaurante').trim(),
-                pet_friendly_status: String(p.pet_friendly_status || 'Consultar').trim(),
-                why_recommended: String(p.why_recommended || '').trim(),
-                estimated_budget_crc: String(p.estimated_budget_crc || '₡6.000 - ₡14.000').trim(),
-                schedule_hint: String(p.schedule_hint || 'Consultar en Google Maps').trim(),
-                verified_open: true,
-                google_maps_url: buildGoogleMapsUrl(p.name, p.zone || zone),
-                source: 'deepseek_cloud',
-              }));
+              .map((p, idx) => {
+                const coords = normalizeCrCoord(p.lat, p.lng, idx);
+                return {
+                  id: `ai_ds_${Date.now()}_${idx}`,
+                  name: String(p.name).trim(),
+                  zone: String(p.zone || zone).trim(),
+                  category: String(p.category || 'Restaurante').trim(),
+                  pet_friendly_status: String(p.pet_friendly_status || 'Consultar').trim(),
+                  why_recommended: String(p.why_recommended || '').trim(),
+                  estimated_budget_crc: String(p.estimated_budget_crc || '₡6.000 - ₡14.000').trim(),
+                  schedule_hint: String(p.schedule_hint || 'Consultar en Google Maps').trim(),
+                  lat: coords.lat,
+                  lng: coords.lng,
+                  verified_open: true,
+                  google_maps_url: buildGoogleMapsUrl(p.name, p.zone || zone),
+                  source: 'deepseek_cloud',
+                };
+              });
             if (dsPlaces.length > 0) {
               const dsResponse = {
                 provider: 'DeepSeek Cloud AI',

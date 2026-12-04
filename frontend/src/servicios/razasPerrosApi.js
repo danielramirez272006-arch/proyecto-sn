@@ -278,57 +278,6 @@ export const PERFILES_RAZAS_CANINAS = [
     ]
   },
   {
-    id: 'chihuahua',
-    nombre: 'Chihuahua',
-    pesoPromedioKg: 2.5,
-    rangoPeso: '1.5 - 3.2 kg',
-    esperanzaVida: '14 - 18 años',
-    colorMantoSugerido: 'Canela / Crema / Negro',
-    nivelEnergia: 'Moderado',
-    toleranciaCalor: 'Media (Sensible al frío nocturno)',
-    temperamento: 'Alerta, valiente, muy unido a su tutor',
-    cuidadosGam: 'Usar siempre arnés de pecho (no collar en el cuello) para proteger la tráquea.',
-    fotos: [
-      'https://images.dog.ceo/breeds/chihuahua/n02085620_14252.jpg',
-      'https://images.dog.ceo/breeds/chihuahua/n02085620_1073.jpg',
-      'https://images.dog.ceo/breeds/chihuahua/n02085620_2614.jpg'
-    ]
-  },
-  {
-    id: 'pug',
-    nombre: 'Pug (Carlino)',
-    pesoPromedioKg: 7.5,
-    rangoPeso: '6 - 9 kg',
-    esperanzaVida: '12 - 15 años',
-    colorMantoSugerido: 'Cervato con Máscara Negra',
-    nivelEnergia: 'Bajo-Moderado',
-    toleranciaCalor: 'Baja (Braquicéfalo - Muy sensible al calor)',
-    temperamento: 'Encantador, juguetón, sociable y excelente compañero urbano',
-    cuidadosGam: 'Priorizar paseos frescos (< 23 °C) y terrazas con ventilación y sombra continua.',
-    fotos: [
-      'https://images.dog.ceo/breeds/pug/n02110958_12781.jpg',
-      'https://images.dog.ceo/breeds/pug/n02110958_2410.jpg',
-      'https://images.dog.ceo/breeds/pug/n02110958_15364.jpg'
-    ]
-  },
-  {
-    id: 'dachshund',
-    nombre: 'Dachshund (Perro Salchicha)',
-    pesoPromedioKg: 8.5,
-    rangoPeso: '4.5 - 11 kg',
-    esperanzaVida: '12 - 16 años',
-    colorMantoSugerido: 'Marrón / Negro y Fuego',
-    nivelEnergia: 'Moderado-Alto',
-    toleranciaCalor: 'Media',
-    temperamento: 'Curioso, vivaz, leal y valiente',
-    cuidadosGam: 'Evitar saltos desde sillas altas o gradas para cuidar su columna vertebral.',
-    fotos: [
-      'https://images.dog.ceo/breeds/dachshund/daschund-shorthair.jpg',
-      'https://images.dog.ceo/breeds/dachshund/dog-2643027_640.jpg',
-      'https://images.dog.ceo/breeds/dachshund/dachshund-1920_640.jpg'
-    ]
-  },
-  {
     id: 'shihtzu',
     nombre: 'Shih Tzu',
     pesoPromedioKg: 5.8,
@@ -343,23 +292,6 @@ export const PERFILES_RAZAS_CANINAS = [
       'https://images.dog.ceo/breeds/shihtzu/n02086240_12342.jpg',
       'https://images.dog.ceo/breeds/shihtzu/zoi_2.jpg',
       'https://images.dog.ceo/breeds/shihtzu/n02086240_1770.jpg'
-    ]
-  },
-  {
-    id: 'border-collie',
-    nombre: 'Border Collie',
-    pesoPromedioKg: 18,
-    rangoPeso: '14 - 22 kg',
-    esperanzaVida: '12 - 15 años',
-    colorMantoSugerido: 'Blanco y Negro / Merle',
-    nivelEnergia: 'Muy Alto',
-    toleranciaCalor: 'Media-Alta',
-    temperamento: 'Súper inteligente, ágil, obediente y atlético',
-    cuidadosGam: 'Ideal para senderos amplios como La Sabana o Parque del Este con juegos de olfato.',
-    fotos: [
-      'https://images.dog.ceo/breeds/collie-border/n02106166_402.jpg',
-      'https://images.dog.ceo/breeds/collie-border/n02106166_855.jpg',
-      'https://images.dog.ceo/breeds/collie-border/n02106166_4957.jpg'
     ]
   },
   {

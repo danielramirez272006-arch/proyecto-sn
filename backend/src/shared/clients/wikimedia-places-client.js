@@ -228,6 +228,49 @@ class WikimediaPlacesClient {
       return null;
     }
   }
+
+  /**
+   * Busca archivos directamente en Wikimedia Commons (namespace 6 = File:) por nombre + Costa Rica,
+   * sin depender de que exista un artículo en Wikipedia.
+   */
+  async searchCommonsFiles({ name, region = 'Costa Rica', limit = 3, fetchImpl = fetch } = {}) {
+    const cleanName = String(name || '').trim();
+    if (cleanName.length < 3) return [];
+
+    const params = new URLSearchParams({
+      action: 'query',
+      list: 'search',
+      srnamespace: '6',
+      srlimit: String(Math.min(5, Math.max(1, Number(limit) || 3))),
+      srsearch: `"${cleanName}" ${region}`,
+      format: 'json',
+    });
+
+    try {
+      const resp = await fetchImpl(`${COMMONS_API_URL}?${params.toString()}`, {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+      if (!resp.ok) return [];
+      const json = await resp.json().catch(() => null);
+      const hits = Array.isArray(json?.query?.search) ? json.query.search : [];
+      const results = [];
+      for (const hit of hits.slice(0, limit)) {
+        if (!hit?.title) continue;
+        const meta = await this.fetchCommonsFileMetadata(hit.title, { fetchImpl });
+        if (meta?.photo_url) {
+          results.push({
+            ...meta,
+            matched_name: hit.title.replace(/^File:/i, '').replace(/\.[a-z0-9]+$/i, ''),
+            has_exact_identifier: false,
+          });
+        }
+      }
+      return results;
+    } catch {
+      return [];
+    }
+  }
 }
 
 module.exports = new WikimediaPlacesClient();

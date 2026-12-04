@@ -141,4 +141,45 @@ describe('Pipeline de fotografías verificadas sin costo (OSM + Wikidata + Commo
     assert.equal(outcome.photo.author, 'Carlos Jiménez');
     assert.equal(outcome.photo.license, 'CC-BY-SA-4.0');
   });
+
+  it('extrae og:image del sitio web oficial del restaurante y bloquea URLs privadas (anti-SSRF)', async () => {
+    const { normalizeWebsiteUrl } = require('../src/shared/clients/official-website-photo-client');
+    assert.equal(normalizeWebsiteUrl('http://127.0.0.1/admin'), null);
+    assert.equal(normalizeWebsiteUrl('http://192.168.1.5/test'), null);
+    assert.equal(normalizeWebsiteUrl('http://localhost:4000'), null);
+
+    const place = {
+      id: 'plc_cafe_miel',
+      name: 'Café Miel Garage',
+      lat: 9.934,
+      lng: -84.065,
+      website: 'https://cafemiel.cr',
+    };
+    const mockFetch = async (url) => {
+      if (String(url).startsWith('https://cafemiel.cr')) {
+        return {
+          ok: true,
+          headers: { get: () => 'text/html; charset=utf-8' },
+          text: async () => `
+            <html><head>
+              <meta property="og:title" content="Café Miel Garage — San José" />
+              <meta property="og:description" content="Café de especialidad y terraza pet-friendly" />
+              <meta property="og:image" content="https://cafemiel.cr/images/terraza-real.jpg" />
+            </head></html>
+          `,
+        };
+      }
+      return { ok: true, json: async () => ({ features: [], query: { pages: {}, search: [] } }) };
+    };
+
+    const outcome = await verifyAndCatalogPlacePhoto(place, {
+      persist: false,
+      fetchImpl: mockFetch,
+    });
+
+    assert.equal(outcome.status, 'approved');
+    assert.equal(outcome.confidence_score, 100);
+    assert.equal(outcome.photo.provider, 'official_website');
+    assert.equal(outcome.photo.photo_url, 'https://cafemiel.cr/images/terraza-real.jpg');
+  });
 });

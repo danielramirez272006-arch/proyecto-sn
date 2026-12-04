@@ -4,6 +4,7 @@ const { haversineDistanceKm } = require('../../shared/utils/geo-math');
 const wikimediaPlacesClient = require('../../shared/clients/wikimedia-places-client');
 const panoramaxPlacesClient = require('../../shared/clients/panoramax-places-client');
 const mapillaryPlacesClient = require('../../shared/clients/mapillary-places-client');
+const officialWebsitePhotoClient = require('../../shared/clients/official-website-photo-client');
 
 const MIN_APPROVAL_SCORE = 60;
 
@@ -63,6 +64,16 @@ const PROVIDER_COST_POLICY = Object.freeze({
     allowed: true,
     notes: 'Gratuita con token de desarrollador sin facturación (MAPILLARY_ACCESS_TOKEN).',
   },
+  official_website: {
+    id: 'official_website',
+    tier: 'primary_free',
+    requiresBilling: false,
+    requiresCredits: false,
+    requiresSubscription: false,
+    experimental: false,
+    allowed: true,
+    notes: 'Metaetiqueta pública og:image / twitter:image desde el sitio web oficial del restaurante (con protección anti-SSRF).',
+  },
   yelp: {
     id: 'yelp',
     tier: 'experimental_blocked',
@@ -105,7 +116,7 @@ const PROVIDER_COST_POLICY = Object.freeze({
   },
 });
 
-const OPEN_LICENSE_REGEX = /(cc|creative commons|cc0|public domain|pd|by-sa|by-4\.0|by-3\.0|gfdl|etalab|open)/i;
+const OPEN_LICENSE_REGEX = /(cc|creative commons|cc0|public domain|pd|by-sa|by-4\.0|by-3\.0|gfdl|etalab|open|sitio web oficial)/i;
 
 function normalizeText(value) {
   return String(value || '')
@@ -285,6 +296,31 @@ class VerifiedPlacePhotoService {
       place?.attributes_metadata?.osm_tags?.mapillary ||
       null;
 
+    const officialWebsite =
+      osmTags.website ||
+      osmTags['contact:website'] ||
+      place?.website ||
+      place?.attributes_metadata?.website ||
+      place?.attributes_metadata?.osm_tags?.website ||
+      null;
+
+    // 0. Sitio web oficial del restaurante (og:image / twitter:image con anti-SSRF)
+    if (officialWebsite && assertZeroCostProvider('official_website').allowed) {
+      const siteCandidate = await officialWebsitePhotoClient.extractOfficialPhoto({
+        websiteUrl: officialWebsite,
+        placeName: place?.name || '',
+        fetchImpl,
+      });
+      if (siteCandidate) {
+        candidates.push({
+          ...siteCandidate,
+          lat: place?.lat ?? null,
+          lng: place?.lng ?? null,
+          distance_km: 0,
+        });
+      }
+    }
+
     // 1. Wikidata (QID exacto vinculado al restaurante)
     if (wikidataId && assertZeroCostProvider('wikidata').allowed) {
       const wdCandidate = await wikimediaPlacesClient.fetchWikidataEntityPhoto(wikidataId, { fetchImpl });
@@ -326,6 +362,19 @@ class VerifiedPlacePhotoService {
             distance_km: 0.08,
             has_exact_identifier: false,
           });
+        }
+      }
+
+      // 2b. Búsqueda directa en Wikimedia Commons por nombre + Costa Rica (sin depender de artículo en Wikipedia)
+      if (place?.name) {
+        const directCommons = await wikimediaPlacesClient.searchCommonsFiles({
+          name: place.name,
+          region: 'Costa Rica',
+          limit: 2,
+          fetchImpl,
+        });
+        for (const item of directCommons) {
+          candidates.push(item);
         }
       }
     }

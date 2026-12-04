@@ -30,6 +30,7 @@ function etiquetaProveedor(provider) {
   if (provider === 'panoramax') return 'Panoramax';
   if (provider === 'mapillary') return 'Mapillary';
   if (provider === 'openstreetmap') return 'OpenStreetMap';
+  if (provider === 'official_website') return 'Sitio web oficial';
   if (provider === 'foursquare') return 'Foursquare';
   return 'Catálogo Synodos';
 }

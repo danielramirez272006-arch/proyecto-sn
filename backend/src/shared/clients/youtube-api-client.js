@@ -94,7 +94,7 @@ class YouTubeApiClient {
         m.topic.toLowerCase().includes(lower)
       );
       return {
-        videos: filtered.length > 0 ? filtered : allMocks.slice(0, maxResults),
+        videos: filtered.slice(0, maxResults),
         provider: 'mock_fallback',
         is_live: false,
         note: 'Proveedor simulado activo: Configure YOUTUBE_API_KEY para buscar directamente en la API de YouTube.'

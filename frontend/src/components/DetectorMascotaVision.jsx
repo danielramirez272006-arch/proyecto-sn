@@ -15,7 +15,11 @@ import {
   Navigation,
   Dog,
   Activity,
-  GitCompare
+  GitCompare,
+  Scale,
+  HeartPulse,
+  Link2,
+  X
 } from 'lucide-react';
 import { Card } from './ui/Card';
 import { Badge } from './ui/Badge';
@@ -38,6 +42,14 @@ const FOCUS_AREAS_DEFAULT = [
   { id: 'golpe_calor_respiracion', label: 'Estrés Térmico, Jadeo Excesivo o Golpe de Calor' }
 ];
 
+const SINTOMAS_RAPIDOS = [
+  'Decaído o sin apetito',
+  'Cojera o molestia al caminar',
+  'Piel roja o picazón',
+  'Ojos llorosos o secreción',
+  'Jadeo excesivo'
+];
+
 function badgePorSeveridad(level) {
   if (level === 'urgente') return { variant: 'danger', label: 'URGENTE · Atención Inmediata' };
   if (level === 'moderado') return { variant: 'warning', label: 'MODERADO · Revisión 24-48h' };
@@ -57,6 +69,8 @@ export function DetectorMascotaVision({ compact = false }) {
   const [previousAnalysisId, setPreviousAnalysisId] = useState('');
 
   const [analizando, setAnalizando] = useState(false);
+  const [arrastrando, setArrastrando] = useState(false);
+  const [mostrarUrl, setMostrarUrl] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [resultado, setResultado] = useState(null);
 
@@ -86,8 +100,8 @@ export function DetectorMascotaVision({ compact = false }) {
     cargarDatosIniciales();
   }, [cargarDatosIniciales]);
 
-  const handleSeleccionarArchivos = async (e) => {
-    const files = Array.from(e.target.files || []);
+  const procesarArchivos = async (fileList) => {
+    const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
     if (files.length === 0) return;
     setErrorMsg('');
 
@@ -111,6 +125,25 @@ export function DetectorMascotaVision({ compact = false }) {
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  };
+
+  const handleSeleccionarArchivos = async (e) => {
+    await procesarArchivos(e.target.files);
+  };
+
+  const handleDropArchivos = async (e) => {
+    e.preventDefault();
+    setArrastrando(false);
+    await procesarArchivos(e.dataTransfer?.files);
+  };
+
+  const agregarSintomaRapido = (chip) => {
+    setSintomas((prev) => {
+      const actual = prev.trim();
+      if (!actual) return chip;
+      if (actual.toLowerCase().includes(chip.toLowerCase())) return prev;
+      return `${actual}, ${chip.toLowerCase()}`;
+    });
   };
 
   const usarFotoPerfilMascota = () => {
@@ -202,18 +235,21 @@ export function DetectorMascotaVision({ compact = false }) {
         {/* Cabecera */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-current/10">
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-[#071927] border border-cyan-400/45 flex items-center justify-center shrink-0 p-1">
+            <div className="w-13 h-13 rounded-2xl bg-gradient-to-br from-[#071927] to-[#132f45] border border-cyan-400/50 shadow-[0_0_20px_-4px_rgba(34,211,238,0.35)] flex items-center justify-center shrink-0 p-1.5">
               <ArgosAvatar mood={analizando ? 'pensativo' : resultado ? 'emocionado' : 'curioso'} className="w-full h-full" size={44} conFondo={false} />
             </div>
-            <div>
+            <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-serif font-bold text-lg sm:text-xl">
+                <h3 className="font-serif font-bold text-lg sm:text-xl tracking-tight">
                   Detector de Mascotas &amp; Pre-Triaje Visual IA
                 </h3>
                 <Badge variant="info">Gemini Vision</Badge>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-300 border border-emerald-500/25">
+                  Solo animales reales
+                </span>
               </div>
-              <p className="text-xs opacity-75">
-                Sube de 1 a 3 fotos de tu perro para detectar raza/perfil aproximado, señales visibles y clínicas GAM cercanas.
+              <p className="text-xs opacity-75 leading-relaxed">
+                Sube de 1 a 3 fotos reales de tu perro, gato u otra mascota para estimar raza, peso aproximado, estado visual y clínicas GAM cercanas.
               </p>
             </div>
           </div>
@@ -227,19 +263,39 @@ export function DetectorMascotaVision({ compact = false }) {
 
         {/* Formulario de análisis */}
         <form onSubmit={ejecutarAnalisis} className="space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* Subida de fotos */}
             <div className="lg:col-span-5 space-y-3">
-              <label className="block text-xs font-bold uppercase tracking-wider opacity-75">
-                1. Fotografías (1 a 3 imágenes)
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold uppercase tracking-wider opacity-80">
+                  1. Fotografías ({imagenes.length}/3)
+                </label>
+                {imagenes.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setMostrarUrl((v) => !v)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold opacity-75 hover:opacity-100 text-[#501228] dark:text-[#F27B91] cursor-pointer"
+                  >
+                    <Link2 className="w-3 h-3" />
+                    <span>{mostrarUrl ? 'Ocultar URL' : 'Usar enlace URL'}</span>
+                  </button>
+                )}
+              </div>
 
               <div
                 onClick={() => fileInputRef.current?.click()}
-                className={`p-4 rounded-2xl border-2 border-dashed cursor-pointer transition-colors text-center space-y-2 ${
-                  esClaro
-                    ? 'border-slate-300 hover:border-[#501228] bg-slate-50/70'
-                    : 'border-white/20 hover:border-cyan-400/50 bg-current/[0.03]'
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setArrastrando(true);
+                }}
+                onDragLeave={() => setArrastrando(false)}
+                onDrop={handleDropArchivos}
+                className={`p-5 rounded-2xl border-2 border-dashed cursor-pointer transition-all text-center space-y-2.5 ${
+                  arrastrando
+                    ? 'border-[#F27B91] bg-[#501228]/15 scale-[1.01]'
+                    : esClaro
+                      ? 'border-slate-300 hover:border-[#501228] bg-gradient-to-b from-slate-50 to-white'
+                      : 'border-white/20 hover:border-cyan-400/60 bg-gradient-to-b from-white/[0.04] to-transparent'
                 }`}
               >
                 <input
@@ -250,116 +306,146 @@ export function DetectorMascotaVision({ compact = false }) {
                   onChange={handleSeleccionarArchivos}
                   className="hidden"
                 />
-                <div className="w-10 h-10 rounded-xl bg-[#501228]/10 text-[#501228] dark:text-[#F27B91] flex items-center justify-center mx-auto">
-                  <Upload className="w-5 h-5" />
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#501228]/20 to-[#F27B91]/20 border border-[#F27B91]/30 text-[#501228] dark:text-[#F27B91] flex items-center justify-center mx-auto shadow-sm">
+                  {imagenes.length > 0 ? <Camera className="w-5 h-5" /> : <Upload className="w-5 h-5" />}
                 </div>
-                <p className="text-xs font-semibold">
-                  Haz clic para subir fotos o tomar con cámara ({imagenes.length}/3)
-                </p>
-                <p className="text-[11px] opacity-65">
-                  Limpiamos metadatos EXIF/GPS automáticamente (Ley N.º 8968)
-                </p>
+                <div className="space-y-0.5">
+                  <p className="text-xs sm:text-sm font-semibold">
+                    {arrastrando
+                      ? 'Suelta tus fotos aquí'
+                      : imagenes.length > 0
+                        ? `Agregar otra foto (${imagenes.length}/3)`
+                        : 'Arrastra o haz clic para subir fotos'}
+                  </p>
+                  <p className="text-[11px] opacity-65">
+                    Limpiamos metadatos EXIF/GPS automáticamente (Ley N.º 8968)
+                  </p>
+                </div>
               </div>
 
               {imagenes.length > 0 && (
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-2.5">
                   {imagenes.map((img, idx) => (
-                    <div key={`${img.name}-${idx}`} className="relative aspect-square rounded-xl overflow-hidden border border-current/15">
-                      <img src={img.dataUrl} alt={img.name} className="w-full h-full object-cover" />
+                    <div
+                      key={`${img.name}-${idx}`}
+                      className="group relative aspect-square rounded-2xl overflow-hidden border border-current/15 shadow-sm"
+                    >
+                      <img
+                        src={img.dataUrl}
+                        alt={img.name}
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                      <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-semibold">
+                        Foto {idx + 1}
+                      </span>
                       <button
                         type="button"
                         onClick={() => setImagenes((prev) => prev.filter((_, i) => i !== idx))}
                         aria-label="Quitar fotografía"
-                        className="absolute top-1 right-1 p-1 rounded-lg bg-black/75 text-white hover:bg-rose-600 cursor-pointer"
+                        className="absolute top-1.5 right-1.5 p-1.5 rounded-xl bg-black/75 text-white hover:bg-rose-600 transition-colors cursor-pointer"
                       >
-                        <Trash2 className="w-3 h-3" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   ))}
                 </div>
               )}
 
-              {imagenes.length === 0 && (
-                <div>
-                  <label className="block text-[11px] font-semibold opacity-75 mb-1">
-                    O pega una URL de imagen pública:
+              {imagenes.length === 0 && mostrarUrl && (
+                <div className="p-3 rounded-2xl border border-current/10 bg-current/[0.02] space-y-1.5">
+                  <label className="block text-[11px] font-semibold opacity-75">
+                    Enlace directo de imagen pública:
                   </label>
                   <input
                     type="url"
                     value={photoUrl}
                     onChange={(e) => setPhotoUrl(e.target.value)}
-                    placeholder="https://..."
-                    className={`w-full px-3 py-2 rounded-xl border text-xs ${superficieInput}`}
+                    placeholder="https://ejemplo.com/mascota.jpg"
+                    className={`w-full px-3 py-2 rounded-xl border text-xs focus:ring-2 focus:ring-[#F27B91]/40 focus:border-[#F27B91]/60 outline-none transition-all ${superficieInput}`}
                   />
                 </div>
               )}
             </div>
 
             {/* Área clínica + Síntomas + Seguimiento */}
-            <div className="lg:col-span-7 space-y-3">
-              <div>
-                <label htmlFor="vision-focus-area" className="block text-xs font-bold uppercase tracking-wider opacity-75 mb-1.5">
-                  2. Área a evaluar
-                </label>
-                <select
-                  id="vision-focus-area"
-                  value={focusArea}
-                  onChange={(e) => setFocusArea(e.target.value)}
-                  className={`w-full px-3 py-2.5 rounded-xl border text-xs sm:text-sm ${superficieInput}`}
-                >
-                  {focusAreas.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="vision-symptoms" className="block text-xs font-bold uppercase tracking-wider opacity-75 mb-1.5">
-                  3. Síntomas u observaciones (opcional)
-                </label>
-                <textarea
-                  id="vision-symptoms"
-                  rows={3}
-                  value={sintomas}
-                  onChange={(e) => setSintomas(e.target.value)}
-                  placeholder="Ej.: Se lame mucho la pata delantera derecha después de caminar al mediodía, o tiene enrojecimiento en la oreja..."
-                  className={`w-full px-3 py-2 rounded-xl border text-xs sm:text-sm ${superficieInput}`}
-                />
-              </div>
-
-              {historial.length > 0 && (
+            <div className="lg:col-span-7 flex flex-col justify-between space-y-3.5">
+              <div className="space-y-3.5">
                 <div>
-                  <label htmlFor="vision-followup" className="block text-[11px] font-semibold opacity-75 mb-1 flex items-center gap-1.5">
-                    <GitCompare className="w-3.5 h-3.5 text-cyan-500" />
-                    <span>Comparar evolución contra un análisis previo (opcional)</span>
+                  <label htmlFor="vision-focus-area" className="block text-xs font-bold uppercase tracking-wider opacity-80 mb-1.5">
+                    2. Área a evaluar
                   </label>
                   <select
-                    id="vision-followup"
-                    value={previousAnalysisId}
-                    onChange={(e) => setPreviousAnalysisId(e.target.value)}
-                    className={`w-full px-3 py-2 rounded-xl border text-xs ${superficieInput}`}
+                    id="vision-focus-area"
+                    value={focusArea}
+                    onChange={(e) => setFocusArea(e.target.value)}
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm focus:ring-2 focus:ring-[#F27B91]/40 focus:border-[#F27B91]/60 outline-none transition-all ${superficieInput}`}
                   >
-                    <option value="">Nuevo análisis independiente</option>
-                    {historial.map((h) => {
-                      let inp = {};
-                      try {
-                        inp = typeof h.input_summary === 'string' ? JSON.parse(h.input_summary) : h.input_summary || {};
-                      } catch {}
-                      const aId = h.analysis_id || inp.analysis_id || h.id;
-                      return (
-                        <option key={h.id || aId} value={aId}>
-                          {aId} · {inp.focus_area || 'general'} ({h.created_at ? new Date(h.created_at).toLocaleDateString() : 'reciente'})
-                        </option>
-                      );
-                    })}
+                    {focusAreas.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
-              )}
 
-              <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[11px] opacity-70 flex items-center gap-1">
+                <div className="space-y-2">
+                  <label htmlFor="vision-symptoms" className="block text-xs font-bold uppercase tracking-wider opacity-80">
+                    3. Síntomas u observaciones (opcional)
+                  </label>
+                  <textarea
+                    id="vision-symptoms"
+                    rows={3}
+                    value={sintomas}
+                    onChange={(e) => setSintomas(e.target.value)}
+                    placeholder="Ej.: Se lame mucho la pata delantera derecha después de caminar al mediodía, o tiene enrojecimiento en la oreja..."
+                    className={`w-full px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm focus:ring-2 focus:ring-[#F27B91]/40 focus:border-[#F27B91]/60 outline-none transition-all ${superficieInput}`}
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {SINTOMAS_RAPIDOS.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => agregarSintomaRapido(chip)}
+                        className="px-2.5 py-1 rounded-full text-[11px] font-medium border border-current/15 bg-current/[0.04] hover:bg-[#501228]/15 hover:border-[#F27B91]/40 transition-colors cursor-pointer"
+                      >
+                        + {chip}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {historial.length > 0 && (
+                  <div>
+                    <label htmlFor="vision-followup" className="block text-[11px] font-semibold opacity-80 mb-1.5 flex items-center gap-1.5">
+                      <GitCompare className="w-3.5 h-3.5 text-cyan-500" />
+                      <span>Comparar evolución contra un análisis previo (opcional)</span>
+                    </label>
+                    <select
+                      id="vision-followup"
+                      value={previousAnalysisId}
+                      onChange={(e) => setPreviousAnalysisId(e.target.value)}
+                      className={`w-full px-3.5 py-2 rounded-xl border text-xs focus:ring-2 focus:ring-[#F27B91]/40 focus:border-[#F27B91]/60 outline-none transition-all ${superficieInput}`}
+                    >
+                      <option value="">Nuevo análisis independiente</option>
+                      {historial.map((h) => {
+                        let inp = {};
+                        try {
+                          inp = typeof h.input_summary === 'string' ? JSON.parse(h.input_summary) : h.input_summary || {};
+                        } catch {}
+                        const aId = h.analysis_id || inp.analysis_id || h.id;
+                        return (
+                          <option key={h.id || aId} value={aId}>
+                            {aId} · {inp.focus_area || 'general'} ({h.created_at ? new Date(h.created_at).toLocaleDateString() : 'reciente'})
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-current/10 flex flex-wrap items-center justify-between gap-3">
+                <span className="text-[11px] opacity-70 flex items-center gap-1.5">
                   <ShieldAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                   <span>Orientación aproximada por IA; no reemplaza consulta veterinaria.</span>
                 </span>
@@ -371,10 +457,39 @@ export function DetectorMascotaVision({ compact = false }) {
           </div>
         </form>
 
+        {analizando && (
+          <div className="p-4 rounded-2xl border border-cyan-400/35 bg-cyan-500/10 flex items-center gap-3 text-xs animate-pulse">
+            <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" />
+            <div>
+              <p className="font-bold">Verificando animal real y realizando pre-triaje visual...</p>
+              <p className="opacity-75">Evaluando especie, peso aproximado, condición corporal y posibles signos clínicos.</p>
+            </div>
+          </div>
+        )}
+
         {errorMsg && (
-          <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-300 text-xs flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>{errorMsg}</span>
+          <div className="p-4 rounded-2xl bg-rose-500/12 border-2 border-rose-500/40 text-rose-700 dark:text-rose-200 flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-rose-500/20 text-rose-500 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-0.5 text-xs">
+                <p className="font-bold text-sm">No se pudo generar el diagnóstico</p>
+                <p className="leading-relaxed opacity-95">{errorMsg}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setErrorMsg('');
+                setImagenes([]);
+                setPhotoUrl('');
+              }}
+              aria-label="Limpiar alerta y fotos"
+              className="p-1.5 rounded-xl hover:bg-rose-500/20 transition-colors shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
         )}
       </Card>
@@ -441,24 +556,36 @@ export function DetectorMascotaVision({ compact = false }) {
 
             {/* Perfil físico detectado */}
             {perfil && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div className="p-3 rounded-xl bg-current/[0.04] border border-current/10">
-                  <span className="text-[10px] uppercase opacity-65 block">Especie / Raza estimada</span>
-                  <strong className="text-xs sm:text-sm block mt-0.5">{perfil.estimated_breed || perfil.species}</strong>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3.5 rounded-2xl bg-current/[0.04] border border-current/10 space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider opacity-65 flex items-center gap-1">
+                    <Dog className="w-3 h-3 text-[#F27B91]" />
+                    <span>Especie / Raza</span>
+                  </span>
+                  <strong className="text-xs sm:text-sm block">{perfil.estimated_breed || perfil.species}</strong>
                 </div>
-                <div className="p-3 rounded-xl bg-current/[0.04] border border-current/10">
-                  <span className="text-[10px] uppercase opacity-65 block">Peso aprox.</span>
-                  <strong className="text-xs sm:text-sm block mt-0.5">{perfil.estimated_weight_range_kg || `${perfil.estimated_weight_kg} kg`}</strong>
+                <div className="p-3.5 rounded-2xl bg-current/[0.04] border border-current/10 space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider opacity-65 flex items-center gap-1">
+                    <Scale className="w-3 h-3 text-cyan-400" />
+                    <span>Peso aprox.</span>
+                  </span>
+                  <strong className="text-xs sm:text-sm block">{perfil.estimated_weight_range_kg || `${perfil.estimated_weight_kg} kg`}</strong>
                 </div>
-                <div className="p-3 rounded-xl bg-current/[0.04] border border-current/10">
-                  <span className="text-[10px] uppercase opacity-65 block">Etapa / Condición</span>
-                  <strong className="text-xs sm:text-sm block mt-0.5">
+                <div className="p-3.5 rounded-2xl bg-current/[0.04] border border-current/10 space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider opacity-65 flex items-center gap-1">
+                    <HeartPulse className="w-3 h-3 text-emerald-400" />
+                    <span>Etapa / Condición</span>
+                  </span>
+                  <strong className="text-xs sm:text-sm block">
                     {perfil.estimated_age_stage} · {perfil.body_condition}
                   </strong>
                 </div>
-                <div className="p-3 rounded-xl bg-current/[0.04] border border-current/10">
-                  <span className="text-[10px] uppercase opacity-65 block">Manto y sensibilidad</span>
-                  <strong className="text-xs sm:text-sm block mt-0.5">
+                <div className="p-3.5 rounded-2xl bg-current/[0.04] border border-current/10 space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider opacity-65 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-amber-400" />
+                    <span>Manto y calor</span>
+                  </span>
+                  <strong className="text-xs sm:text-sm block">
                     {perfil.coat_color_and_type}
                     {perfil.brachycephalic_or_heat_sensitive ? ' · Sensible al calor' : ''}
                   </strong>

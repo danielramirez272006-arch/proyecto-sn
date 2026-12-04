@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   MapPin,
@@ -103,8 +104,8 @@ export function ModalDetalleLugar({ lugar, onClose, onFavoritoCambiado }) {
 
   const planes = obtenerPlanes();
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+  const contenidoModal = (
+    <div className="fixed inset-0 z-[9990] flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
       <div
         className={`relative w-full max-w-3xl max-h-[92vh] overflow-y-auto gotox-scrollbar rounded-3xl border shadow-2xl transition-colors ${
           esClaro
@@ -119,9 +120,9 @@ export function ModalDetalleLugar({ lugar, onClose, onFavoritoCambiado }) {
           type="button"
           onClick={onClose}
           aria-label={t('detalleLugar.cerrarAria')}
-          className="absolute top-4 right-4 z-20 p-2.5 rounded-full bg-black/50 hover:bg-black/80 text-white backdrop-blur-md transition-all active:scale-95"
+          className="absolute top-4 right-4 z-20 p-2.5 rounded-full bg-slate-900/80 hover:bg-slate-900 text-white backdrop-blur-md shadow-lg transition-all active:scale-95 cursor-pointer"
         >
-          <X className="w-5 h-5" />
+          <X className="w-5 h-5" style={{ color: '#FFFFFF' }} />
         </button>
 
         {/* Galería Superior */}
@@ -501,4 +502,6 @@ export function ModalDetalleLugar({ lugar, onClose, onFavoritoCambiado }) {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(contenidoModal, document.body) : contenidoModal;
 }

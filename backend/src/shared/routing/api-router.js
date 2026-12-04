@@ -394,6 +394,26 @@ router.get('/places/photo-providers/policy', (req, res) => {
   });
 });
 
+router.post('/places/ai-search', async (req, res, next) => {
+  try {
+    const placesAiSearchService = require('../../modules/places/places-ai-search-service');
+    const acceptLang = String(req.headers['accept-language'] || '').split(',')[0].trim();
+    const result = await placesAiSearchService.searchWithGrounding({
+      queryText: req.body?.query || req.body?.q || '',
+      zone: req.body?.zone || 'Gran Área Metropolitana, Costa Rica',
+      petFriendlyOnly: req.body?.pet_friendly !== false,
+      language: req.body?.language || req.body?.lang || acceptLang || 'es',
+      limit: req.body?.limit || 5,
+    });
+    return success(res, result);
+  } catch (err) {
+    if (err.status === 400 || err.code === 'EMPTY_SEARCH_QUERY') {
+      return badRequest(res, err.message, { code: err.code });
+    }
+    next(err);
+  }
+});
+
 router.post('/places/:id/verify-photo', async (req, res, next) => {
   try {
     const verifiedPhotoService = require('../../modules/places/verified-place-photo-service');

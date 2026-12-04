@@ -7,6 +7,7 @@ import { LugarFoto } from '../components/LugarFoto';
 import { PageWrapper } from '../components/PageWrapper';
 import { Modal } from '../components/ui/Modal';
 import { ModalFotoYDueno } from '../components/ModalFotoYDueno';
+import { BuscadorIARestaurantes } from '../components/BuscadorIARestaurantes';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { useIdioma } from '../context/IdiomaContext';
@@ -122,10 +123,11 @@ export function TerrazasPage() {
       }
     }
 
-    // 2. Incorporar el catálogo de Supabase transformado de forma segura a terrazas
+    // 2. Solo incorporar locales de Supabase que ya tengan verificación y foto real (evita volcar 680+ sin verificar)
     let idx = 0;
     for (const dbItem of lugaresDb) {
       if (!dbItem?.nombre) continue;
+      if (!dbItem.verificado || !dbItem.imagen) continue;
       const key = dbItem.nombre.trim().toLowerCase();
       if (porNombre.has(key)) {
         if (dbItem.imagen) {
@@ -315,6 +317,13 @@ export function TerrazasPage() {
           </div>
         </div>
       </section>
+
+      {/* ============================================================
+          BUSCADOR INTELIGENTE DE RESTAURANTES (GEMINI + GOOGLE SEARCH)
+      ============================================================ */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+        <BuscadorIARestaurantes />
+      </div>
 
       {/* ============================================================
           BUSCADOR DESTACADO & FILTROS CON INTERACCIÓN MODERNA (COMPACTO)

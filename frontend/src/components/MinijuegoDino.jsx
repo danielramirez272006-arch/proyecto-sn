@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Play, RotateCcw, Volume2, VolumeX, Trophy, Pause, ArrowUp, ArrowDown, Award } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Play, RotateCcw, Volume2, VolumeX, Trophy, Pause, ArrowUp, ArrowDown, Award, Lock } from 'lucide-react';
 import { useTema } from '../context/TemaContext';
+import { useSesion } from '../hooks/useSesion';
 import {
   evaluarLogrosEnVivo,
   registrarFinPartidaLogros,
@@ -340,6 +342,7 @@ function playRetroSound(audioCtxRef, type, muted) {
 
 export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
   const { esClaro, esMorado } = useTema();
+  const { isLoggedIn } = useSesion();
   const canvasRef = useRef(null);
   const audioCtxRef = useRef(null);
   const rafRef = useRef(null);
@@ -352,12 +355,28 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
   const [logroToast, setLogroToast] = useState(null);
   const toastTimerRef = useRef(null);
   const [recordUI, setRecordUI] = useState(() => {
+    if (!isLoggedIn) return 0;
     try {
       return Number(localStorage.getItem(HIGHSCORE_KEY) || 0);
     } catch {
       return 0;
     }
   });
+
+  useEffect(() => {
+    if (!isLoggedIn) {
+      setRecordUI(0);
+      gameRef.current.highScore = 0;
+    } else {
+      try {
+        const saved = Number(localStorage.getItem(HIGHSCORE_KEY) || 0);
+        setRecordUI(saved);
+        gameRef.current.highScore = saved;
+      } catch {
+        setRecordUI(0);
+      }
+    }
+  }, [isLoggedIn]);
 
   const mostrarCelebracionLogros = useCallback(
     (listaNuevos) => {
@@ -433,13 +452,14 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
   onGameOverRef.current = onGameOver;
 
   const guardarRecord = useCallback((nuevoRecord) => {
+    if (!isLoggedIn) return;
     setRecordUI(nuevoRecord);
     try {
       localStorage.setItem(HIGHSCORE_KEY, String(nuevoRecord));
     } catch {
       // Ignorar errores de almacenamiento
     }
-  }, []);
+  }, [isLoggedIn]);
 
   const reiniciarPartida = useCallback(() => {
     const g = gameRef.current;
@@ -578,8 +598,9 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
       }
 
       if (g.status === 'running') {
-        // Velocidad progresiva estilo Chrome Dino
-        g.speed = Math.min(14.8, 6.4 + g.score * 0.0038);
+        // Dificultad progresiva: velocidad sube gradualmente por puntaje y por tramos de 250 pts
+        const nivelDificultad = Math.floor(g.score / 250);
+        g.speed = Math.min(17.5, 6.5 + g.score * 0.0065 + nivelDificultad * 0.45);
         g.distance += g.speed * 0.16 * dt;
         const nuevoScore = Math.floor(g.distance);
 
@@ -600,7 +621,7 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
             playRetroSound(audioCtxRef, 'milestone', silenciado);
           }
 
-          if (nuevoScore % 10 === 0) {
+          if (isLoggedIn && nuevoScore % 10 === 0) {
             const { recienDesbloqueados } = evaluarLogrosEnVivo({
               score: nuevoScore,
               uncommittedScore: nuevoScore,
@@ -652,10 +673,11 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
           }
         });
 
-        // Generación de obstáculos
+        // Generación de obstáculos (dificultad progresiva)
         g.spawnCooldown -= dt;
         if (g.spawnCooldown <= 0) {
-          const puedeAereo = g.score >= 220 && Math.random() < 0.3;
+          const probAereo = Math.min(0.42, 0.22 + (g.score / 1500) * 0.2);
+          const puedeAereo = g.score >= 160 && Math.random() < probAereo;
           if (puedeAereo) {
             // Pterodáctilo a 3 alturas posibles (bajo, medio para agacharse, alto)
             const alturas = [groundY - 26, groundY - 46, groundY - 72];
@@ -668,20 +690,30 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
               h: 22,
               anim: 0
             });
+
+            // Hueso amarillo más accesible en el carril del suelo cuando pasa un pterodáctilo alto/medio
+            if (Math.random() < 0.35) {
+              g.bonuses.push({
+                x: W + 75,
+                y: groundY - 40,
+                w: 20,
+                h: 15
+              });
+            }
           } else {
             const r = Math.random();
             let variant = 'small';
             let w = 18;
             let h = 30;
-            if (r > 0.78 && g.score > 140) {
+            if (r > 0.72 && g.score > 140) {
               variant = 'triple';
               w = 58;
               h = 44;
-            } else if (r > 0.48) {
+            } else if (r > 0.44) {
               variant = 'double';
               w = 42;
               h = 44;
-            } else if (r > 0.22) {
+            } else if (r > 0.2) {
               variant = 'tall';
               w = 24;
               h = 44;
@@ -695,19 +727,20 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
               h
             });
 
-            // Hueso / estrella dorada ocasional en el aire
-            if (Math.random() < 0.24) {
+            // Hueso amarillo más frecuente y a altura cómoda de salto
+            if (Math.random() < 0.42) {
               g.bonuses.push({
-                x: W + 32 + w * 0.5,
-                y: groundY - 68,
-                w: 16,
-                h: 12
+                x: W + 28 + w * 0.5,
+                y: groundY - 54,
+                w: 20,
+                h: 15
               });
             }
           }
 
-          const minGap = Math.max(36, 72 - g.speed * 2.4);
-          g.spawnCooldown = minGap + Math.random() * 34;
+          const minGap = Math.max(30, 72 - g.speed * 2.6);
+          const extraGap = Math.max(16, 36 - g.speed * 1.1);
+          g.spawnCooldown = minGap + Math.random() * extraGap;
         }
 
         // Mover obstáculos y evaluar colisión con hitbox justa
@@ -752,24 +785,26 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
             g.status = 'gameover';
             setEstadoJuego('gameover');
             onGameOverRef.current?.(g.score);
-            const { recienDesbloqueados } = registrarFinPartidaLogros({
-              score: g.score,
-              bonusesRun: g.bonusesRun || 0,
-              pterosDodgedRun: g.pterosDodgedRun || 0
-            });
-            mostrarCelebracionLogros(recienDesbloqueados);
-            playRetroSound(audioCtxRef, 'hit', silenciado);
-            if (g.score > g.highScore) {
-              g.highScore = g.score;
-              guardarRecord(g.score);
+            if (isLoggedIn) {
+              const { recienDesbloqueados } = registrarFinPartidaLogros({
+                score: g.score,
+                bonusesRun: g.bonusesRun || 0,
+                pterosDodgedRun: g.pterosDodgedRun || 0
+              });
+              mostrarCelebracionLogros(recienDesbloqueados);
+              if (g.score > g.highScore) {
+                g.highScore = g.score;
+                guardarRecord(g.score);
+              }
             }
+            playRetroSound(audioCtxRef, 'hit', silenciado);
             break;
           }
 
           // Contabilizar pterodáctilo esquivado por debajo o agachándose
           if (ob.kind === 'ptero' && !ob.counted && ob.x + ob.w < playerX) {
             ob.counted = true;
-            if (!d.jumping || isDuck) {
+            if (isLoggedIn && (!d.jumping || isDuck)) {
               g.pterosDodgedRun = (g.pterosDodgedRun || 0) + 1;
               const { recienDesbloqueados } = evaluarLogrosEnVivo({
                 score: g.score,
@@ -789,16 +824,17 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
           }
         }
 
-        // Mover bonificaciones
+        // Mover bonificaciones (hitbox amplia +12px para recolectar huesos amarillos más fácil)
         for (let i = g.bonuses.length - 1; i >= 0; i--) {
           const bn = g.bonuses[i];
           bn.x -= g.speed * dt;
 
+          const pickupPad = 12;
           if (
-            playerX < bn.x + bn.w &&
-            playerX + playerW > bn.x &&
-            playerY < bn.y + bn.h &&
-            playerY + playerH > bn.y
+            playerX < bn.x + bn.w + pickupPad &&
+            playerX + playerW > bn.x - pickupPad &&
+            playerY < bn.y + bn.h + pickupPad &&
+            playerY + playerH > bn.y - pickupPad
           ) {
             g.distance += 25;
             g.score = Math.floor(g.distance);
@@ -806,15 +842,17 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
             setPuntajeUI(g.score);
             g.popups.push({ x: bn.x, y: bn.y, life: 36 });
             playRetroSound(audioCtxRef, 'bonus', silenciado);
-            const { recienDesbloqueados } = evaluarLogrosEnVivo({
-              score: g.score,
-              uncommittedScore: g.score,
-              bonusesRun: g.bonusesRun,
-              uncommittedBonuses: g.bonusesRun,
-              pterosDodgedRun: g.pterosDodgedRun || 0
-            });
-            if (recienDesbloqueados.length > 0) {
-              mostrarCelebracionLogros(recienDesbloqueados);
+            if (isLoggedIn) {
+              const { recienDesbloqueados } = evaluarLogrosEnVivo({
+                score: g.score,
+                uncommittedScore: g.score,
+                bonusesRun: g.bonusesRun,
+                uncommittedBonuses: g.bonusesRun,
+                pterosDodgedRun: g.pterosDodgedRun || 0
+              });
+              if (recienDesbloqueados.length > 0) {
+                mostrarCelebracionLogros(recienDesbloqueados);
+              }
             }
             g.bonuses.splice(i, 1);
             continue;
@@ -989,10 +1027,24 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [compact, esClaro, esMorado, guardarRecord, mostrarCelebracionLogros, personaje, silenciado]);
+  }, [compact, esClaro, esMorado, guardarRecord, isLoggedIn, mostrarCelebracionLogros, personaje, silenciado]);
 
   return (
     <div className="space-y-3 select-none">
+      {!isLoggedIn && (
+        <div className="p-3 rounded-2xl bg-amber-500/12 border border-amber-500/35 text-xs flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold flex items-center gap-2">
+            <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span>Necesitas iniciar sesión para guardar tu récord, puntos y logros.</span>
+          </span>
+          <Link
+            to="/acceso"
+            className="px-3 py-1.5 rounded-xl bg-[#501228] text-white font-bold hover:bg-[#6E1E3A] transition-colors"
+          >
+            Iniciar sesión
+          </Link>
+        </div>
+      )}
       {/* Barra de controles superior */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -1034,12 +1086,12 @@ export function MinijuegoDino({ compact = false, onGameStart, onGameOver }) {
 
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-mono font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25">
             <Trophy className="w-3.5 h-3.5" />
-            Récord: {String(recordUI).padStart(5, '0')}
+            {isLoggedIn ? `Récord: ${String(recordUI).padStart(5, '0')}` : 'Récord: inicia sesión'}
           </span>
 
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/25">
             <Award className="w-3.5 h-3.5" />
-            Logros: {logrosResumen.desbloqueadosCount}/{logrosResumen.totalCount}
+            {isLoggedIn ? `Logros: ${logrosResumen.desbloqueadosCount}/${logrosResumen.totalCount}` : 'Logros: bloqueados'}
           </span>
         </div>
 

@@ -17,6 +17,7 @@ import {
 import { api } from '../shared/services/api-client';
 import { useIdioma } from '../context/IdiomaContext';
 import { useTema } from '../context/TemaContext';
+import { useSesion } from '../hooks/useSesion';
 import { Button } from './ui/Button';
 import { esFavorito, alternarFavorito } from '../servicios/almacenamientoCliente';
 
@@ -243,7 +244,15 @@ export function BuscadorIARestaurantes() {
     ejecutarBusqueda(consulta);
   };
 
+  const { isLoggedIn } = useSesion();
+  const [avisoSesion, setAvisoSesion] = useState('');
+
   const toggleFavoritoLugar = (lugar) => {
+    if (!isLoggedIn) {
+      setAvisoSesion('Necesitas iniciar sesión para guardar lugares en favoritos o agregarlos al calendario.');
+      return;
+    }
+    setAvisoSesion('');
     alternarFavorito({
       id: lugar.id || `ai_${lugar.name.toLowerCase().replace(/\s+/g, '_')}`,
       nombre: lugar.name,
@@ -416,13 +425,24 @@ export function BuscadorIARestaurantes() {
                         >
                           <Heart className={`w-3.5 h-3.5 ${guardado ? 'fill-current' : ''}`} />
                         </button>
-                        <Link
-                          to="/mi-espacio?tab=planes"
-                          title={tx.crearPlan}
-                          className="px-2.5 py-2 rounded-xl border border-white/15 hover:bg-white/10 text-xs font-semibold transition-colors"
-                        >
-                          <CalendarPlus className="w-3.5 h-3.5" />
-                        </Link>
+                        {isLoggedIn ? (
+                          <Link
+                            to="/mi-espacio?tab=planes"
+                            title={tx.crearPlan}
+                            className="px-2.5 py-2 rounded-xl border border-white/15 hover:bg-white/10 text-xs font-semibold transition-colors"
+                          >
+                            <CalendarPlus className="w-3.5 h-3.5" />
+                          </Link>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setAvisoSesion('Necesitas iniciar sesión para guardar lugares en favoritos o agregarlos al calendario.')}
+                            title={tx.crearPlan}
+                            className="px-2.5 py-2 rounded-xl border border-white/15 hover:bg-white/10 text-xs font-semibold transition-colors cursor-pointer"
+                          >
+                            <CalendarPlus className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   </article>
@@ -431,6 +451,21 @@ export function BuscadorIARestaurantes() {
             </div>
           ) : (
             <p className="text-xs opacity-75">{tx.sinResultados}</p>
+          )}
+
+          {avisoSesion && (
+            <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-xs flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                <span>{avisoSesion}</span>
+              </span>
+              <Link
+                to="/acceso"
+                className="px-3 py-1.5 rounded-xl bg-[#501228] text-white font-bold hover:bg-[#6E1E3A] transition-colors"
+              >
+                Iniciar sesión
+              </Link>
+            </div>
           )}
 
           {Array.isArray(resultado.sources) && resultado.sources.length > 0 && (

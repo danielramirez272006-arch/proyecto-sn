@@ -39,8 +39,13 @@ export class ErrorBoundary extends React.Component {
             </p>
             <button
               type="button"
-              onClick={() => this.setState({ hasError: false, errorMessage: '' })}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-[#501228] text-white hover:bg-[#6E1E3A] border border-[#F27B91]/40 transition-all"
+              onClick={() => {
+                this.setState({ hasError: false, errorMessage: '' });
+                if (typeof window !== 'undefined') {
+                  window.location.reload();
+                }
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-[#501228] text-white hover:bg-[#6E1E3A] border border-[#F27B91]/40 transition-all cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>{dic.reintentar}</span>

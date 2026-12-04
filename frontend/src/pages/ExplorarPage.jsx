@@ -8,6 +8,7 @@ import { LugarFoto } from '../components/LugarFoto';
 import { esFavorito, alternarFavorito } from '../servicios/almacenamientoCliente';
 import { useTema } from '../context/TemaContext';
 import { useIdioma } from '../context/IdiomaContext';
+import { useSesion } from '../hooks/useSesion';
 import {
   Search,
   Filter,
@@ -35,6 +36,8 @@ import { geolocalizacionPermitida } from '../shared/utils/cookie-consent';
 export function ExplorarPage() {
   const { esClaro, esMorado, esOscuro } = useTema();
   const { t } = useIdioma();
+  const { isLoggedIn } = useSesion();
+  const [avisoSesionFav, setAvisoSesionFav] = useState('');
 
   // Estados de filtros
   const [busqueda, setBusqueda] = useState('');
@@ -425,6 +428,19 @@ export function ExplorarPage() {
 
       {/* CATÁLOGO DE RESULTADOS (LISTA INDEPENDIENTE SIN MAPA) */}
       <div className="space-y-4">
+        {avisoSesionFav && (
+          <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-xs flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold">
+              Necesitas iniciar sesión para guardar lugares en favoritos o agregarlos al calendario.
+            </span>
+            <Link
+              to="/acceso"
+              className="px-3 py-1.5 rounded-xl bg-[#501228] text-white font-bold hover:bg-[#6E1E3A] transition-colors"
+            >
+              Iniciar sesión
+            </Link>
+          </div>
+        )}
         {lugaresFiltrados.length === 0 ? (
           <div className="p-12 text-center rounded-3xl border border-current/10 space-y-3">
             <Compass className="w-12 h-12 opacity-30 mx-auto" />
@@ -485,6 +501,11 @@ export function ExplorarPage() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
+                        if (!isLoggedIn) {
+                          setAvisoSesionFav('Necesitas iniciar sesión para guardar lugares en favoritos.');
+                          return;
+                        }
+                        setAvisoSesionFav('');
                         alternarFavorito(lugar.id, lugar);
                         setFavoritosTrigger(v => v + 1);
                       }}

@@ -300,6 +300,8 @@ class GeminiSafeClient {
 
     const candidateModels = [
       model || this.model,
+      'gemini-2.5-flash',
+      'gemini-2.5-flash-lite',
       'gemini-3-flash-preview',
     ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 

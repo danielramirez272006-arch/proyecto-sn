@@ -15,10 +15,24 @@ async function main() {
     `ALTER TABLE app_private.plan_stops ADD COLUMN IF NOT EXISTS start_time VARCHAR(32)`,
     `ALTER TABLE app_private.plan_stops ADD COLUMN IF NOT EXISTS end_time VARCHAR(32)`,
     `ALTER TABLE app_private.plan_stops ADD COLUMN IF NOT EXISTS confirmed_snapshot JSONB`,
+    `ALTER TABLE app_private.plan_stops ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
     `ALTER TABLE app_private.plan_history ADD COLUMN IF NOT EXISTS revision INT NOT NULL DEFAULT 1`,
     `ALTER TABLE app_private.plan_history ADD COLUMN IF NOT EXISTS change_type VARCHAR(64)`,
     `ALTER TABLE app_private.plan_history ADD COLUMN IF NOT EXISTS snapshot TEXT`,
     `ALTER TABLE app_private.plan_history ADD COLUMN IF NOT EXISTS actor_id VARCHAR(64)`,
+    `ALTER TABLE app_private.plan_guests ADD COLUMN IF NOT EXISTS name VARCHAR(120)`,
+    `ALTER TABLE app_private.plan_guests ADD COLUMN IF NOT EXISTS guest_token VARCHAR(128)`,
+    `ALTER TABLE app_private.plan_guests ADD COLUMN IF NOT EXISTS email VARCHAR(160)`,
+    `ALTER TABLE app_private.plan_guests ADD COLUMN IF NOT EXISTS phone VARCHAR(40)`,
+    `ALTER TABLE app_private.plan_guests ADD COLUMN IF NOT EXISTS attendance_status VARCHAR(32) DEFAULT 'confirmed'`,
+    `ALTER TABLE app_private.plan_guests ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
+    `ALTER TABLE app_private.plan_votes ADD COLUMN IF NOT EXISTS vote_type VARCHAR(32)`,
+    `ALTER TABLE app_private.plan_votes ADD COLUMN IF NOT EXISTS option_id VARCHAR(64)`,
+    `ALTER TABLE app_private.plan_proposals ADD COLUMN IF NOT EXISTS status VARCHAR(32) DEFAULT 'pending'`,
+    `ALTER TABLE app_private.plan_proposals ADD COLUMN IF NOT EXISTS plan_revision INT DEFAULT 1`,
+    `ALTER TABLE app_private.plan_proposals ADD COLUMN IF NOT EXISTS alternative_data JSONB`,
+    `ALTER TABLE app_private.plan_proposals ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
+    `ALTER TABLE app_private.user_vaults ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
   ];
 
   for (const sql of statements) {
@@ -46,7 +60,12 @@ async function main() {
       },
     ],
   });
-  console.log('[FixPlanSchema] Prueba createPlan EXITOSA:', created);
+  const loaded = await groupPlanRepository.findByCode(created.code);
+  console.log('[FixPlanSchema] Prueba createPlan + findByCode EXITOSA:', {
+    code: loaded?.code,
+    options: loaded?.options?.length,
+    guests: loaded?.guests?.length,
+  });
   await execute('DELETE FROM plans WHERE id = ?', [created.id]);
   console.log('[FixPlanSchema] Plan de prueba limpiado.');
   process.exit(0);

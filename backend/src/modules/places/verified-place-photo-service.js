@@ -555,9 +555,23 @@ class VerifiedPlacePhotoService {
     }
   }
 
+  async isVerifiedPlaceOwner(placeId, userId) {
+    if (!placeId || !userId) return false;
+    try {
+      const rows = await query(
+        `SELECT id FROM place_owners WHERE place_id = ? AND user_id = ? AND status = 'verified' LIMIT 1`,
+        [placeId, userId]
+      );
+      return Array.isArray(rows) && rows.length > 0;
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * Permite que un usuario registrado aporte una fotografía real del restaurante.
-   * Elimina EXIF, valida formato/dimensiones y la registra como pending_review para moderación admin.
+   * Si es dueño verificado en `place_owners`, se publica como oficial (`owner_verified`);
+   * si es usuario normal, queda como `pending_review` para moderación admin.
    */
   async submitCommunityPhoto({ place, userId, imageBase64, photoType = 'terraza', altText = '' }) {
     if (!place || !place.id) {
@@ -580,13 +594,14 @@ class VerifiedPlacePhotoService {
       minHeight: 200,
     });
 
+    const isOwner = await this.isVerifiedPlaceOwner(place.id, userId);
     const allowedTypes = new Set(['fachada', 'interior', 'terraza', 'plato', 'otro']);
     const safeType = allowedTypes.has(String(photoType).toLowerCase()) ? String(photoType).toLowerCase() : 'terraza';
-    const id = `ph_comm_${crypto.randomBytes(8).toString('hex')}`;
+    const id = `${isOwner ? 'ph_own_' : 'ph_comm_'}${crypto.randomBytes(8).toString('hex')}`;
 
     let storageBucket = null;
     let storagePath = null;
-    let photoUrl = `pending://community/${place.id}/${sanitized.contentHash}.${sanitized.ext}`;
+    let photoUrl = `pending://${isOwner ? 'owner' : 'community'}/${place.id}/${sanitized.contentHash}.${sanitized.ext}`;
 
     if (supabasePhotoStorage.isConfigured() && process.env.NODE_ENV !== 'test') {
       const uploaded = await supabasePhotoStorage.uploadPrivatePending({
@@ -596,9 +611,27 @@ class VerifiedPlacePhotoService {
         buffer: sanitized.sanitizedBuffer,
         contentType: sanitized.mimeType,
       });
-      storageBucket = uploaded.bucket;
-      storagePath = uploaded.path;
-      photoUrl = `storage://${uploaded.bucket}/${uploaded.path}`;
+      if (isOwner) {
+        const published = await supabasePhotoStorage.promoteToPublic({
+          objectPath: uploaded.path,
+          contentType: sanitized.mimeType,
+        });
+        storageBucket = published.publicBucket;
+        storagePath = published.objectPath;
+        photoUrl = published.publicUrl || `storage://${uploaded.bucket}/${uploaded.path}`;
+      } else {
+        storageBucket = uploaded.bucket;
+        storagePath = uploaded.path;
+        photoUrl = `storage://${uploaded.bucket}/${uploaded.path}`;
+      }
+    }
+
+    const provider = isOwner ? 'owner_verified' : 'community_upload';
+    const approvalStatus = isOwner ? 'approved' : 'pending_review';
+    const isCover = isOwner ? 1 : 0;
+
+    if (isOwner) {
+      await execute(`UPDATE place_photos SET is_cover = 0 WHERE place_id = ?`, [place.id]);
     }
 
     await execute(
@@ -606,13 +639,15 @@ class VerifiedPlacePhotoService {
         id, place_id, provider, photo_url, author, license, attribution_text,
         photo_type, content_hash, storage_bucket, storage_path, mime_type,
         byte_size, width, height, exif_stripped, alt_text, is_cover, approval_status
-      ) VALUES (?, ?, 'community_upload', ?, ?, 'Aporte comunitario Synodos', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, 'pending_review')`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
       [
         id,
         place.id,
+        provider,
         photoUrl,
-        `usuario:${userId || 'anon'}`,
-        'Aporte de la comunidad Synodos (pendiente de moderación)',
+        isOwner ? `owner:${userId}` : `usuario:${userId || 'anon'}`,
+        isOwner ? 'Fotografía oficial del comercio' : 'Aporte comunitario Synodos',
+        isOwner ? 'Fotografía oficial subida por el dueño verificado' : 'Aporte de la comunidad Synodos (pendiente de moderación)',
         safeType,
         sanitized.contentHash,
         storageBucket,
@@ -622,14 +657,19 @@ class VerifiedPlacePhotoService {
         sanitized.width,
         sanitized.height,
         altText ? String(altText).slice(0, 180) : `${place.name} - ${safeType}`,
+        isCover,
+        approvalStatus,
       ]
     );
 
     return {
       photo_id: id,
       place_id: place.id,
-      approval_status: 'pending_review',
+      provider,
+      is_verified_owner: isOwner,
+      approval_status: approvalStatus,
       photo_type: safeType,
+      photo_url: photoUrl,
       exif_stripped: true,
       width: sanitized.width,
       height: sanitized.height,

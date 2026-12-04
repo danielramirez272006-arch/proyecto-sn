@@ -452,6 +452,46 @@ router.post('/places/:id/photos/community', requireAuth, async (req, res, next) 
   }
 });
 
+router.post('/places/:id/claim-owner', requireAuth, async (req, res, next) => {
+  try {
+    const place = await placesRepository.findById(req.params.id);
+    if (!place) return failure(res, 'Lugar no encontrado', 'NOT_FOUND', null, 404);
+
+    const userId = req.user?.id || req.user?.sub;
+    const claimId = `own_${crypto.randomBytes(8).toString('hex')}`;
+    const { business_email = null, business_phone = null, verification_method = 'manual_review', evidence_notes = '' } = req.body || {};
+    const { execute } = require('../config/database');
+    await execute(
+      `INSERT INTO place_owners (id, place_id, user_id, business_email, business_phone, verification_method, evidence_notes, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')`,
+      [claimId, place.id, userId, business_email, business_phone, verification_method, String(evidence_notes || '').slice(0, 500)]
+    );
+    return success(res, { id: claimId, place_id: place.id, user_id: userId, status: 'pending' }, null, 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/admin/place-owners/:claimId', requireAdmin, async (req, res, next) => {
+  try {
+    const nextStatus = String(req.body?.status || '').trim().toLowerCase();
+    if (!['verified', 'revoked', 'pending'].includes(nextStatus)) {
+      return badRequest(res, "status debe ser 'verified', 'revoked' o 'pending'");
+    }
+    const adminId = req.user?.id || req.user?.sub || 'admin';
+    const { execute } = require('../config/database');
+    await execute(
+      `UPDATE place_owners
+       SET status = ?, verified_by = ?, verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+       WHERE id = ?`,
+      [nextStatus, adminId, req.params.claimId]
+    );
+    return success(res, { id: req.params.claimId, status: nextStatus, verified_by: adminId });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/places/export/geojson', async (req, res, next) => {
   try {
     const places = await placesRepository.findAll({ limit: 1000 });

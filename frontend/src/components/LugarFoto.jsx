@@ -31,6 +31,7 @@ function etiquetaProveedor(provider) {
   if (provider === 'mapillary') return 'Mapillary';
   if (provider === 'openstreetmap') return 'OpenStreetMap';
   if (provider === 'official_website') return 'Sitio web oficial';
+  if (provider === 'owner_verified') return 'Oficial del comercio';
   if (provider === 'foursquare') return 'Foursquare';
   return 'Catálogo Synodos';
 }
@@ -167,7 +168,7 @@ export function LugarFoto({
         </div>
 
         {!compacto && (
-          <div className="relative space-y-0.5 max-w-[85%]">
+          <div className="relative space-y-1.5 max-w-[88%]">
             <p className="font-serif font-bold text-sm leading-snug line-clamp-1">
               {nombreLimpio}
             </p>
@@ -178,6 +179,17 @@ export function LugarFoto({
               <ShieldCheck className="w-3 h-3 shrink-0" />
               <span>{t('fotoLugar.sinFoto')}</span>
             </p>
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${nombreLimpio} Costa Rica`)}`}
+              target="_blank"
+              rel="noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold border border-current/20 bg-black/15 hover:bg-black/25 transition-colors"
+              style={{ color: colorTextoInline }}
+            >
+              <ExternalLink className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+              <span>Ver fotos en Google Maps</span>
+            </a>
           </div>
         )}
       </div>

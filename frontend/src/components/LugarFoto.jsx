@@ -26,6 +26,10 @@ function etiquetaProveedor(provider) {
     return 'Catálogo Synodos';
   }
   if (provider === 'wikimedia_commons') return 'Wikimedia Commons';
+  if (provider === 'wikidata') return 'Wikidata';
+  if (provider === 'panoramax') return 'Panoramax';
+  if (provider === 'mapillary') return 'Mapillary';
+  if (provider === 'openstreetmap') return 'OpenStreetMap';
   if (provider === 'foursquare') return 'Foursquare';
   return 'Catálogo Synodos';
 }
@@ -171,7 +175,7 @@ export function LugarFoto({
               style={{ color: colorSubtextoInline }}
             >
               <ShieldCheck className="w-3 h-3 shrink-0" />
-              <span>{subtituloEditorial}</span>
+              <span>{t('fotoLugar.sinFoto')}</span>
             </p>
           </div>
         )}

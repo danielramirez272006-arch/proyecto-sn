@@ -126,7 +126,7 @@ export const LOCALES_SHELL = {
     fotoLugar: {
       consultando: 'Consultando fotografía...',
       vinculacionPendiente: 'Vinculación de sucursal pendiente',
-      sinFoto: 'Sin fotografía disponible',
+      sinFoto: 'Fotografía no disponible',
       establecimientoDefault: 'Establecimiento',
       creditoFoto: 'Foto: {proveedor}',
       verFuente: 'Ver fuente en {proveedor}',

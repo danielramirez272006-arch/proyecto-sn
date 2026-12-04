@@ -386,6 +386,50 @@ router.post('/places/resolve-photos', async (req, res, next) => {
   }
 });
 
+router.get('/places/photo-providers/policy', (req, res) => {
+  const verifiedPhotoService = require('../../modules/places/verified-place-photo-service');
+  return success(res, {
+    min_approval_score: verifiedPhotoService.MIN_APPROVAL_SCORE,
+    providers: verifiedPhotoService.getProviderCostPolicy(),
+  });
+});
+
+router.post('/places/:id/verify-photo', async (req, res, next) => {
+  try {
+    const verifiedPhotoService = require('../../modules/places/verified-place-photo-service');
+    const place = await placesRepository.findById(req.params.id);
+    if (!place) return failure(res, 'Lugar no encontrado', 'NOT_FOUND', null, 404);
+
+    const wantsPersist = req.body?.persist === true;
+    if (wantsPersist) {
+      return requireAdmin(req, res, async () => {
+        const result = await verifiedPhotoService.verifyAndCatalogPlacePhoto(place, {
+          persist: true,
+          osmTags: req.body?.osm_tags || {},
+          requestedProvider: req.body?.provider || null,
+        });
+        if (result.persisted) placesRepository.invalidateCache();
+        return success(res, result);
+      });
+    }
+
+    const result = await verifiedPhotoService.verifyAndCatalogPlacePhoto(place, {
+      persist: false,
+      osmTags: req.body?.osm_tags || {},
+      requestedProvider: req.body?.provider || null,
+    });
+    return success(res, result);
+  } catch (err) {
+    if (err.code === 'COST_POLICY_BLOCKED' || err.code === 'COST_POLICY_UNVERIFIED_PROVIDER') {
+      return failure(res, err.message, err.code, null, 403);
+    }
+    if (err.status === 400) {
+      return badRequest(res, err.message, { code: err.code });
+    }
+    next(err);
+  }
+});
+
 router.get('/places/export/geojson', async (req, res, next) => {
   try {
     const places = await placesRepository.findAll({ limit: 1000 });

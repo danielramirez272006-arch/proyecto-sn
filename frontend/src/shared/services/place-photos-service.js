@@ -110,7 +110,7 @@ export function mapearLugarDbATarjeta(dbPlace) {
     dbPlace.photo_url ||
     dbPlace.photo?.url ||
     galeriaUrls[0] ||
-    obtenerFotoRespaldoDeterminista(dbPlace.id || dbPlace.name);
+    null;
   if (coverUrl && !galeriaUrls.includes(coverUrl)) {
     galeriaUrls.unshift(coverUrl);
   }
@@ -288,21 +288,35 @@ export function construirPayloadLugar(lugar) {
 
 export function aplicarFotoResueltaALugar(lugar, resuelto) {
   if (!resuelto) {
-    const fallbackImg = lugar?.imagen || obtenerFotoRespaldoDeterminista(lugar?.id || lugar?.nombre);
     return {
       ...lugar,
-      imagen: fallbackImg,
-      galeria: Array.isArray(lugar?.galeria) && lugar.galeria.length > 0 ? lugar.galeria : [fallbackImg]
+      imagen: lugar?.imagen || null,
+      galeria: Array.isArray(lugar?.galeria) ? lugar.galeria : []
+    };
+  }
+
+  if (resuelto.status !== 'resolved' || !resuelto.photo_url) {
+    return {
+      ...lugar,
+      imagen: null,
+      galeria: [],
+      photoMeta: {
+        status: resuelto.status || 'no_photos',
+        provider: resuelto.provider || 'supabase_database',
+        externalId: resuelto.external_id || lugar?.id || null,
+        attributions: [],
+        galleryEntries: [],
+        sourceUrl: resuelto.source_url || null,
+        reason: resuelto.reason || 'Fotografía no disponible',
+        errorCode: resuelto.error_code || null
+      }
     };
   }
 
   const galeriaUrls = Array.isArray(resuelto.gallery)
     ? resuelto.gallery.map((g) => g.url).filter(Boolean)
     : [];
-  const resolvedImg =
-    resuelto.status === 'resolved' && resuelto.photo_url
-      ? resuelto.photo_url
-      : lugar?.imagen || obtenerFotoRespaldoDeterminista(lugar?.id || lugar?.nombre);
+  const resolvedImg = resuelto.photo_url;
 
   return {
     ...lugar,

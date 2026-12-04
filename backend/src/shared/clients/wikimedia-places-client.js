@@ -136,6 +136,98 @@ class WikimediaPlacesClient {
       source_url: commonsUrl,
     };
   }
+
+  /**
+   * Obtiene URL directa, autor, licencia y descripción de un archivo exacto en Wikimedia Commons.
+   */
+  async fetchCommonsFileMetadata(fileTitle, { fetchImpl = fetch } = {}) {
+    const cleanTitle = String(fileTitle || '').trim();
+    if (!cleanTitle) return null;
+    const normalizedTitle = cleanTitle.startsWith('File:') ? cleanTitle : `File:${cleanTitle}`;
+
+    const metaParams = new URLSearchParams({
+      action: 'query',
+      titles: normalizedTitle,
+      prop: 'imageinfo|coordinates',
+      iiprop: 'extmetadata|url|size|mime',
+      iiurlwidth: '1024',
+      iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl|ImageDescription',
+      format: 'json',
+    });
+
+    try {
+      const resp = await fetchImpl(`${COMMONS_API_URL}?${metaParams.toString()}`, {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+      if (!resp.ok) return null;
+      const json = await resp.json().catch(() => null);
+      const page = Object.values(json?.query?.pages || {})[0];
+      const info = page?.imageinfo?.[0];
+      if (!info?.url && !info?.thumburl) return null;
+
+      const coord = Array.isArray(page?.coordinates) ? page.coordinates[0] : null;
+      return {
+        provider: 'wikimedia_commons',
+        external_photo_id: `commons:${normalizedTitle}`,
+        photo_url: info.thumburl || info.url,
+        author: stripHtml(info.extmetadata?.Artist?.value) || 'Wikimedia Commons',
+        license: info.extmetadata?.LicenseShortName?.value || null,
+        license_url: info.extmetadata?.LicenseUrl?.value || null,
+        source_page_url: info.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(normalizedTitle)}`,
+        description: stripHtml(info.extmetadata?.ImageDescription?.value) || normalizedTitle.replace(/^File:/, ''),
+        lat: coord ? Number(coord.lat) : null,
+        lng: coord ? Number(coord.lon) : null,
+        width: info.width || null,
+        height: info.height || null,
+        mime_type: info.mime || null,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Resuelve la propiedad P18 (imagen principal) y etiquetas desde Wikidata por QID exacto.
+   */
+  async fetchWikidataEntityPhoto(qid, { fetchImpl = fetch } = {}) {
+    const cleanQid = String(qid || '').trim().toUpperCase();
+    if (!/^Q\d+$/.test(cleanQid)) return null;
+
+    const url = `https://www.wikidata.org/wiki/Special:EntityData/${cleanQid}.json`;
+    try {
+      const resp = await fetchImpl(url, {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+      if (!resp.ok) return null;
+      const json = await resp.json().catch(() => null);
+      const entity = json?.entities?.[cleanQid];
+      if (!entity) return null;
+
+      const labelEs = entity.labels?.es?.value || entity.labels?.en?.value || null;
+      const descEs = entity.descriptions?.es?.value || entity.descriptions?.en?.value || '';
+      const p18 = entity.claims?.P18?.[0]?.mainsnak?.datavalue?.value;
+      if (!p18) return null;
+
+      const fileMeta = await this.fetchCommonsFileMetadata(p18, { fetchImpl });
+      if (!fileMeta) return null;
+
+      const p625 = entity.claims?.P625?.[0]?.mainsnak?.datavalue?.value;
+      return {
+        ...fileMeta,
+        provider: 'wikidata',
+        external_photo_id: `wikidata:${cleanQid}:${p18}`,
+        matched_name: labelEs || fileMeta.description,
+        description: descEs || fileMeta.description,
+        lat: Number.isFinite(Number(p625?.latitude)) ? Number(p625.latitude) : fileMeta.lat,
+        lng: Number.isFinite(Number(p625?.longitude)) ? Number(p625.longitude) : fileMeta.lng,
+        has_exact_identifier: true,
+      };
+    } catch {
+      return null;
+    }
+  }
 }
 
 module.exports = new WikimediaPlacesClient();
